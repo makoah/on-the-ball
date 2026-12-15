@@ -1,0 +1,56 @@
+# Aftrap '94
+
+Een voetbalmanager in de browser, in de geest van *On the Ball: League Edition* (Ascon, 1993/94, in Duitsland *Anstoss*). Alle code, beelden, teksten en geluiden zijn nieuw gemaakt. Clubs en spelers zijn verzonnen, en in het spel aan te passen.
+
+## Wat zit erin
+
+- Eredivisie en Eerste Divisie met promotie en degradatie, een bekertoernooi en een Europese beker over twee duels
+- Wedstrijden met tekstcommentaar, getekende scènes, fluitsignalen en publiek
+- Peptalk voor de wedstrijd en in de rust, met spelers die er elk anders op reageren
+- Vaardigheid van 1 tot 10 en vorm van 1 tot 20, plus conditie, moraal en karakter
+- Weektraining, ook voor hoekschoppen, vrije trappen, strafschoppen en de buitenspelval
+- Onderhandelen over transfers, contracten en sponsors
+- Stadion, toegangsprijzen, leningen, voorvallen, ontslag en overstappen naar een andere club
+- 2 punten voor een overwinning, zoals in 1994, of 3
+- Accounts met elk drie eigen spellen, of spelen als gast in de eigen browser
+
+## Op Vercel zetten
+
+1. Ga in Vercel naar **Add New > Project** en importeer deze repository. De standaardinstellingen kloppen.
+2. Open in het project **Storage**, kies **Neon (Postgres)** en koppel de database aan het project. Vercel vult `DATABASE_URL` zelf in.
+3. Wil je niet dat iedereen een account kan maken? Zet dan bij **Settings > Environment Variables** een eigen `INVITE_CODE`.
+4. Start een nieuwe deployment, zodat de instellingen worden gebruikt.
+
+De tabellen worden bij het eerste gebruik aangemaakt. Zonder database werkt het spel ook, maar dan alleen als gast.
+
+## Zelf draaien
+
+```bash
+npm install
+npm run dev        # http://localhost:3000
+npm test           # regels, en seizoenen die de balans bewaken
+```
+
+Voor accounts op je eigen computer kopieer je `.env.example` naar `.env.local` en vul je `DATABASE_URL` in.
+
+## Hoe het in elkaar zit
+
+| Map | Inhoud |
+| --- | --- |
+| `src/engine` | De spelregels. Zuivere TypeScript zonder browser, met een eigen dobbelsteen: zelfde begin, zelfde uitkomst |
+| `src/client` | Tekenwerk op canvas, geluid met WebAudio, bewaren |
+| `src/components` | De schermen |
+| `src/app/api` | Inloggen en spellen bewaren |
+
+Wachtwoorden worden met scrypt versleuteld. Een spel heeft een volgnummer, zodat twee apparaten elkaars voortgang niet overschrijven.
+
+## Nog te bouwen: samen online
+
+De motor kent al een lijst van managers en draait ook op een server. Voor een gezamenlijke competitie zijn nog nodig:
+
+- een competitie in de database, met een uitnodiging per speler
+- acties (opstelling, training, bod) die de server controleert en uitvoert
+- een speelronde die begint als iedereen klaar is, of als de tijd om is
+- een wedstrijd tussen twee mensen, waarin beiden kunnen wisselen
+
+Het seizoenseinde en het overstappen naar een andere club gaan nu nog uit van één manager per spel.
