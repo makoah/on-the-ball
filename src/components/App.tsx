@@ -14,6 +14,7 @@ export function App() {
   const [open, setOpen] = useState<Open | null>(null);
   const [fresh, setFresh] = useState<number | null>(null);
   const [err, setErr] = useState("");
+  const [sure, setSure] = useState<number | null>(null);
   const store = acc?.user ? cloud : local;
 
   useEffect(() => {
@@ -48,7 +49,7 @@ export function App() {
                   <div key={n} className="box row sp" style={{ display: "flex" }}>
                     {s ? <>
                       <div className="row"><Shirt colors={s.label.colors} /><div><strong>{s.label.club}</strong><br /><span className="muted">{s.label.manager}, seizoen {s.label.season}/{String(s.label.season + 1).slice(2)}, week {s.label.week}, {s.label.pos}e</span></div></div>
-                      <div className="row"><Btn className="go" onClick={() => load(n)}>Verder spelen</Btn><Btn className="red" onClick={async () => { if (!window.confirm(`Het spel met ${s.label.club} voorgoed verwijderen?`)) return; try { await store.remove(n); } catch (e) { setErr((e as Error).message); } void refresh(); }}>Verwijderen</Btn></div>
+                      <div className="row"><Btn className="go" onClick={() => load(n)}>Verder spelen</Btn><Btn className="red" onClick={async () => { if (sure !== n) { setSure(n); return; } setSure(null); try { await store.remove(n); } catch (e) { setErr((e as Error).message); } void refresh(); }}>{sure === n ? "Voorgoed verwijderen?" : "Verwijderen"}</Btn></div>
                     </> : <><span className="muted">Leeg</span><Btn className="go" disabled={!saves} onClick={() => { unlock(); setFresh(n); }}>Nieuw spel</Btn></>}
                   </div>
                 );
