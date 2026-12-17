@@ -2,6 +2,7 @@
 import { createContext, useContext, useEffect, useRef, type ReactNode } from "react";
 import type { Club, GameState, Manager, Player } from "../engine";
 import { sfx } from "../client/audio";
+import { ART } from "../client/art";
 
 export type Screen = "kantoor" | "selectie" | "opstelling" | "training" | "transfers" | "financien" | "stadion" | "teletekst" | "post" | "krant" | "programma" | "erelijst" | "instellingen";
 export interface Game {
@@ -19,6 +20,14 @@ export const dt = (d: Date) => d.toLocaleDateString("nl-NL", { weekday: "short",
 
 export function Win({ title, children, right }: { title: string; children: ReactNode; right?: ReactNode }) {
   return <section className="win"><header><h2>{title}</h2>{right}</header><div className="in">{children}</div></section>;
+}
+/** Een vel papier op een klembord. */
+export function Board({ title, children, right }: { title: string; children: ReactNode; right?: ReactNode }) {
+  return <section className="clip"><img className="klem" src={`${ART}clip.webp`} alt="" /><div className="sheetp"><header><h2>{title}</h2>{right}</header>{children}</div></section>;
+}
+/** Witte cijfers op een donkere foto van het bureau. */
+export function Dark({ title, children, right }: { title: string; children: ReactNode; right?: ReactNode }) {
+  return <section className="dark"><header><h2>{title}</h2>{right}</header>{children}</section>;
 }
 export function Btn({ onClick, children, className = "", ...p }: React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return <button type="button" className={`btn ${className}`} onClick={(e) => { sfx.click(); onClick?.(e); }} {...p}>{children}</button>;

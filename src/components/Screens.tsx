@@ -3,10 +3,10 @@ import { useEffect, useState } from "react";
 import {
   AGGR_NAMES, answer, askSponsor, autoLineup, avgRating, bid, boardsWeekly, buildFac, buildStand, capacity, CHAR_INFO, CUP_ROUNDS, DEADLINE, doPR, EURO_ROUNDS, FAC, facCost, findPlayer, fit, FORMATIONS, goalText,
   lineupProblem, load, loadWord, loanMax, marketOpen, moodWord, offerContract, offerWage, openContract, openDeal, PR_ACTIONS, reflow, scorers, setLoan, signSponsor, slotDate, slotsOf, slotLabel, standCost, STYLE_NAMES,
-  table, teamName, TRAIN_INFO, tvWeekly, upkeep, value, worth, book, type Cup, type Deal, type Facility, type Player, type Talks, type TrainKind,
+  table, teamName, TRAIN_INFO, tvWeekly, upkeep, value, worth, book, nextFor, type Cup, type Deal, type Facility, type Player, type Pos, type Talks, type TrainKind,
 } from "../engine";
 import { setVolume, sfx } from "../client/audio";
-import { Bar, Btn, dt, Face, fl, Shirt, shortName, status, Tag, useGame, Win } from "./ui";
+import { Bar, Board, Btn, Dark, dt, Face, fl, Shirt, shortName, status, Tag, useGame, Win } from "./ui";
 
 const c1 = (n: number) => n.toFixed(1).replace(".", ",");
 
@@ -20,13 +20,13 @@ export function Squad() {
   const p = c.players.find((x) => x.id === sel);
   const th = (k: Sort, label: string, n = false) => <th className={n ? "num" : ""} aria-sort={sort === k ? "descending" : undefined}><button className="link" onClick={() => setSort(k)} style={{ textDecoration: sort === k ? "underline" : "none" }}>{label}</button></th>;
   return (
-    <Win title={`Selectie (${c.players.length})`}>
+    <Board title={`Selectie (${c.players.length})`}>
       {p && <PlayerCard key={p.id} p={p} onClose={() => setSel(null)} onList={() => { act(() => { p.listed = !p.listed; }); say(p.listed ? `${p.name} staat op de transferlijst.` : `${p.name} is van de lijst.`); }} />}
       <div className="scroll"><table>
         <thead><tr>{th("pos", "Pos")}<th>Naam</th>{th("age", "Lft", true)}{th("skill", "Vaardigheid", true)}{th("form", "Vorm", true)}{th("con", "Conditie")}{th("mor", "Moraal")}{th("goals", "Goals", true)}{th("rating", "Cijfer", true)}{th("wage", "Salaris", true)}<th className="num">Contract</th><th>Bijzonder</th></tr></thead>
         <tbody>{ps.map((x) => <tr key={x.id} className={sel === x.id ? "pick" : ""}><td><Tag p={x.pos} /></td><td style={{ whiteSpace: "nowrap" }}><button className="link" onClick={() => { setSel(x.id); window.scrollTo(0, 0); }}>{x.name}</button></td><td className="num">{x.age}</td><td className="num">{Math.round(x.skill)}</td><td className="num">{Math.round(x.form)}</td><td><Bar v={x.con} label="Conditie" /></td><td><Bar v={x.mor} label="Moraal" /></td><td className="num">{x.goals}</td><td className="num">{x.apps ? c1(avgRating(x)) : "-"}</td><td className="num">{fl(x.wage)}</td><td className="num">{x.contract} jr</td><td className="bad" style={{ whiteSpace: "nowrap" }}>{status(x)}{x.listed ? " Te koop" : ""}</td></tr>)}</tbody>
       </table></div>
-    </Win>
+    </Board>
   );
 }
 function PlayerCard({ p, onClose, onList }: { p: Player; onClose: () => void; onList: () => void }) {
@@ -46,8 +46,15 @@ function PlayerCard({ p, onClose, onList }: { p: Player; onClose: () => void; on
 }
 
 /* ---------- Opstelling ---------- */
+/** Sterkte per linie, zoals op het klembord: de som van de waardes gedeeld door tien. */
+function dept(ps: { p: Player; s: Pos }[]) {
+  const o = { K: 0, V: 0, M: 0, A: 0 };
+  for (const { p, s } of ps) o[s] += value(p, s) / 10;
+  const mor = ps.reduce((x, y) => x + y.p.mor, 0) / Math.max(1, ps.length) / 10;
+  return { ...o, mor, sum: o.K + o.V + o.M + o.A };
+}
 export function Lineup() {
-  const { c, act } = useGame();
+  const { g, c, act, say } = useGame();
   const [sel, setSel] = useState<number | null>(null);
   const t = c.tactics, slots = slotsOf(t.formation);
   const get = (id: number) => c.players.find((p) => p.id === id);
@@ -61,41 +68,68 @@ export function Lineup() {
     });
     setSel(null);
   };
-  const rest = c.players.filter((p) => !c.xi.includes(p.id) && !c.bench.includes(p.id)).sort((a, b) => "KVMA".indexOf(a.pos) - "KVMA".indexOf(b.pos) || value(b) - value(a));
+  const toggle = (p: Player) => {
+    if (sel !== null) { swap(p.id); return; }
+    const i = c.xi.indexOf(p.id);
+    if (i < 0 && !fit(p)) { say(`${p.name} kan niet spelen: ${status(p).toLowerCase()}.`); return; }
+    if (i < 0 && !c.xi.some((x) => !get(x))) { say("Er staan er al elf. Klik eerst iemand weg."); return; }
+    act(() => {
+      if (i >= 0) { c.xi[i] = 0; return; }
+      c.bench = c.bench.filter((x) => x !== p.id);
+      const free = c.xi.map((x, k) => (get(x) ? -1 : k)).filter((k) => k >= 0);
+      c.xi[free.find((k) => slots[k] === p.pos) ?? free[0]] = p.id;
+      if (!c.xi.every((x) => get(x))) return;
+      // De elf zijn compleet: past de keuze bij een bekende opstelling, dan wordt dat de opstelling.
+      const n = (q: string) => c.xi.filter((x) => get(x)!.pos === q).length, f = `${n("V")}-${n("M")}-${n("A")}`;
+      if (n("K") === 1 && FORMATIONS.includes(f) && f !== t.formation) { t.formation = f; reflow(c); }
+    });
+  };
+  const bench = (p: Player) => act(() => {
+    if (c.bench.includes(p.id)) c.bench = c.bench.filter((x) => x !== p.id);
+    else if (c.bench.length >= 5) say("Er passen er maar vijf op de bank.");
+    else c.bench.push(p.id);
+  });
   const spot = (i: number) => {
     const p = get(c.xi[i]);
     if (!p) return <button key={i} className="pl out" onClick={() => setSel(null)}><span>Leeg</span></button>;
-    return <button key={i} className={`pl ${sel === p.id ? "pick" : ""} ${fit(p) ? "" : "out"}`} onClick={() => swap(p.id)} title={p.name}><Shirt colors={slots[i] === "K" ? ["#e8d33f", "#222222"] : c.colors} size={40} /><span>{shortName(p.name)}</span><span>{Math.round(p.skill)}/{Math.round(p.form)}{p.pos !== slots[i] ? ` (${p.pos})` : ""}</span></button>;
+    return <button key={i} className={`pl ${sel === p.id ? "pick" : ""} ${fit(p) ? "" : "out"}`} onClick={() => swap(p.id)} title={p.name}><Shirt colors={slots[i] === "K" ? ["#e8d33f", "#222222"] : c.colors} size={36} /><span>{shortName(p.name)}</span><span>{Math.round(p.skill)}/{Math.round(p.form)}{p.pos !== slots[i] ? ` (${p.pos})` : ""}</span></button>;
   };
-  const row = (p: Player) => <tr key={p.id} className={`click ${sel === p.id ? "pick" : ""}`} onClick={() => swap(p.id)}><td><Tag p={p.pos} /></td><td><button className="link">{p.name}</button>{status(p) && <span className="bad"> {status(p)}</span>}</td><td className="num">{Math.round(p.skill)}/{Math.round(p.form)}</td><td><Bar v={p.con} label="Conditie" /></td></tr>;
   const lines: [string, number[]][] = [["A", []], ["M", []], ["V", []], ["K", []]];
   slots.forEach((s, i) => lines.find((l) => l[0] === s)![1].push(i));
   const on = c.xi.map(get).filter((p): p is Player => !!p);
   const taker = (k: "penalty" | "freekick" | "captain", label: string) => <label className="field">{label}<select value={t[k] ?? ""} onChange={(e) => act(() => { t[k] = Number(e.target.value); })}>{!on.some((p) => p.id === t[k]) && <option value="">Kies een speler</option>}{on.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>;
+  const next = nextFor(g, c.id), opp = next ? (next.h === c.id ? next.a : next.h) : undefined;
+  const us = dept(c.xi.map((id, i) => ({ p: get(id)!, s: slots[i] })).filter((x) => x.p));
+  const them = opp === undefined ? null : opp >= 1000
+    ? (() => { const v = (g.foreign[opp - 1000].str * 8 + 12) * 0.094; return { K: v, V: v * 4, M: v * 4, A: v * 2, mor: 6, sum: v * 11 }; })()
+    : (() => { const o = g.clubs[opp], sl = slotsOf(o.tactics.formation); return dept(o.xi.map((id, i) => ({ p: o.players.find((p) => p.id === id)!, s: sl[i] })).filter((x) => x.p)); })();
+  const strength = (n: string, d: ReturnType<typeof dept> | null) => d && <table className="str"><caption>{n}</caption><tbody>{([["Keeper", d.K], ["Verdediging", d.V], ["Middenveld", d.M], ["Aanval", d.A], ["Moraal", d.mor]] as [string, number][]).map(([l, v]) => <tr key={l}><td>{l}</td><td className="num">{c1(v)}</td></tr>)}<tr className="tot"><td>Totaal</td><td className="num">{c1(d.sum)}</td></tr></tbody></table>;
+  const group = { K: "K", V: "V", M: "M", A: "A" } as const;
   return (
-    <Win title="Opstelling en tactiek" right={<Btn className="small" onClick={() => { act(() => autoLineup(c)); setSel(null); }}>Laat de assistent kiezen</Btn>}>
-      <p className={problem ? "bad" : "muted"}>{problem ?? (sel ? `${get(sel)?.name} gekozen. Klik op de speler met wie hij van plek moet wisselen.` : "Klik op twee spelers om ze te wisselen. De cijfers zijn vaardigheid en vorm.")}</p>
-      <div className="grid2">
-        <div className="field11">{lines.map(([k, ix]) => <div className="line" key={k}>{ix.map((i) => spot(i))}</div>)}</div>
-        <div className="col">
-          <div className="box"><h3>Bank</h3><table><tbody>{c.bench.map(get).filter((p): p is Player => !!p).map(row)}</tbody></table></div>
-          <div className="box"><h3>Op de tribune</h3><table><tbody>{rest.map(row)}</tbody></table></div>
-        </div>
+    <Board title={next ? `${teamName(g, next.h)} - ${teamName(g, next.a)}` : "Opstelling en tactiek"} right={<Btn className="small" onClick={() => { act(() => autoLineup(c)); setSel(null); }}>Laat de assistent kiezen</Btn>}>
+      <p className={problem ? "bad" : "muted"}>{problem ?? (sel ? `${get(sel)?.name} gekozen. Klik op de speler met wie hij van plek moet wisselen.` : "Klik op een naam om hem op te stellen of weg te halen. B zet hem op de bank.")}</p>
+      <div className="sheet">
+        <div className="scroll"><table className="roster"><thead><tr><th /><th>Speler</th><th className="num">Lft</th><th className="num">Vh</th><th className="num">Vorm</th><th className="num">Waarde</th><th>Conditie</th><th>Bank</th></tr></thead>
+          {(Object.keys(group) as Pos[]).map((k) => <tbody key={k}>{c.players.filter((p) => p.pos === k).sort((a, b) => value(b) - value(a)).map((p, i, all) => { const inn = c.xi.includes(p.id); return (
+            <tr key={p.id}>{i === 0 && <th rowSpan={all.length} scope="rowgroup" className="grp">{k}</th>}
+              <td className={`nm ${inn ? "in" : ""} ${sel === p.id ? "sel" : ""}`}><button aria-pressed={inn} onClick={() => toggle(p)}>{p.name}{status(p) && <span className="bad"> {p.inj ? "gebl." : p.sus ? "gesch." : "moe"}</span>}</button></td>
+              <td className="num">{p.age}</td><td className="num">{Math.round(p.skill)}</td><td className={`num ${p.form < 8 ? "bad" : p.form > 13 ? "good" : ""}`}>{Math.round(p.form)}</td><td className="num">{c1(value(p) / 10)}</td><td><Bar v={p.con} label="Conditie" /></td>
+              <td><button className={`bk ${c.bench.includes(p.id) ? "on" : ""}`} disabled={inn} aria-pressed={c.bench.includes(p.id)} aria-label={`${p.name} op de bank`} onClick={() => bench(p)}>B</button></td></tr>); })}</tbody>)}
+        </table><p className="count">Opgesteld: {on.length} &nbsp; Bank: {c.bench.length}</p></div>
+        <div className="strs">{strength("Wij", us)}{strength(opp === undefined ? "" : teamName(g, opp), them)}</div>
       </div>
       <div className="grid2">
+        <div className="field11">{lines.map(([k, ix]) => <div className="line" key={k}>{ix.map((i) => spot(i))}</div>)}</div>
         <div className="box"><h3>Speelplan</h3>
           <label className="field">Opstelling<select value={t.formation} onChange={(e) => { act(() => { t.formation = e.target.value; reflow(c); }); setSel(null); }}>{FORMATIONS.map((f) => <option key={f}>{f}</option>)}</select></label>
           <label className="field">Speelwijze: {STYLE_NAMES[t.style + 2]}<input type="range" min={-2} max={2} value={t.style} onChange={(e) => act(() => { t.style = Number(e.target.value); })} /></label>
           <label className="field">Inzet: {AGGR_NAMES[t.aggr]}<input type="range" min={0} max={4} value={t.aggr} onChange={(e) => act(() => { t.aggr = Number(e.target.value); })} /></label>
-          <p className="muted">Harde inzet wint duels, maar levert kaarten, strafschoppen en blessures op.</p>
-        </div>
-        <div className="box"><h3>Afspraken</h3>
           <label className="row"><input type="checkbox" checked={t.trap} onChange={(e) => act(() => { t.trap = e.target.checked; })} />Buitenspelval (geoefend: {Math.round(c.ops!.set.offside)}%)</label>
           <label className="row"><input type="checkbox" checked={t.counter} onChange={(e) => act(() => { t.counter = e.target.checked; })} />Loeren op de counter</label>
           {taker("captain", "Aanvoerder")}{taker("penalty", "Strafschoppen")}{taker("freekick", "Vrije trappen")}
         </div>
       </div>
-    </Win>
+    </Board>
   );
 }
 
@@ -106,7 +140,7 @@ export function Training() {
   const pre = g.slots[g.slotIx].week <= 4;
   const camp = (cost: number, con: number, mor: number, form: number, text: string) => { if (c.cash < cost) return say("Daar is geen geld voor."); act(() => { book(c, "Overig", -cost); o.campDone = true; for (const p of c.players) { p.con = Math.min(100, p.con + con); p.mor = Math.min(100, p.mor + mor); p.form = Math.min(20, p.form + form); } }); say(text); };
   return (
-    <Win title="Training" right={<span>Belasting: {loadWord(l)}</span>}>
+    <Board title="Training" right={<span>Belasting: {loadWord(l)}</span>}>
       <p className="muted">Twee trainingen per dag. De hele week herhaalt zich tot je iets verandert.</p>
       <div className="week">{["Maandag", "Dinsdag", "Woensdag", "Donderdag", "Vrijdag"].map((d, i) => <div key={d}><b>{d}</b>{[0, 1].map((k) => { const ix = i * 2 + k; return <select key={k} aria-label={`${d} ${k ? "middag" : "ochtend"}`} value={o.training[ix]} onChange={(e) => act(() => { o.training[ix] = e.target.value as TrainKind; })}>{kinds.map((x) => <option key={x} value={x}>{TRAIN_INFO[x].label}</option>)}</select>; })}</div>)}</div>
       <div className="grid2">
@@ -114,7 +148,7 @@ export function Training() {
         <div className="box"><h3>Wat doet wat?</h3><table><tbody>{kinds.map((k) => <tr key={k}><td style={{ whiteSpace: "nowrap" }}>{TRAIN_INFO[k].label}</td><td>{TRAIN_INFO[k].info}</td></tr>)}</tbody></table></div>
       </div>
       {pre && <div className="box"><h3>Trainingskamp</h3>{o.campDone ? <p>Jullie zijn al op kamp geweest. Iemand mist nog een sok.</p> : <><p>Voor de competitie begint kun je één keer op kamp.</p><div className="row"><Btn onClick={() => camp(8000, 10, 4, 0.5, "Kamperen op de Veluwe. Het regende, maar de barbecue was gezellig.")}>Veluwe ({fl(8000)})</Btn><Btn onClick={() => camp(35000, 16, 2, 1, "Bergen op, bergen af. Iedereen is topfit en niemand wil ooit nog een berg zien.")}>Oostenrijk ({fl(35000)})</Btn><Btn onClick={() => camp(75000, 8, 14, 2.5, "Zon, zee en af en toe een bal. De sfeer is geweldig.")}>Spaanse kust ({fl(75000)})</Btn></div></>}</div>}
-    </Win>
+    </Board>
   );
 }
 
@@ -154,7 +188,7 @@ export function Finance() {
   const pts = h.map((v, i) => `${(i / Math.max(1, h.length - 1)) * 300},${70 - ((v - lo) / (hi - lo)) * 66}`).join(" ");
   const [word, setWord] = useState("");
   return (
-    <Win title="Financiën" right={<span>In kas: {fl(c.cash)}</span>}>
+    <Dark title="Financiën" right={<span>In kas: {fl(c.cash)}</span>}>
       {!o.sponsor && <div className="box"><h3>Shirtsponsor zoeken</h3>{word && <p className="say">{word}</p>}<div className="grid2">{o.sponsorOffers.map((s, i) => <div key={s.name} className="box" style={{ opacity: s.gone ? 0.5 : 1 }}><div className="row" style={{ flexWrap: "nowrap" }}><Face mood={s.gone ? 0 : s.mood} seed={s.name.length * 5 + i} /><h3>{s.name}</h3></div><p>{fl(s.weekly)} per week<br />{fl(s.perWin)} per overwinning<br />{fl(s.title)} bij het kampioenschap<br />{s.years} {s.years === 1 ? "seizoen" : "seizoenen"}</p><div className="row"><Btn disabled={s.gone} onClick={() => setWord(`${s.name}: ${act(() => askSponsor(g, c, i))}`)}>Meer vragen</Btn><Btn className="go" disabled={s.gone} onClick={() => { act(() => signSponsor(c, i)); sfx.cash(); say(`${s.name} staat op het shirt.`); }}>Tekenen</Btn></div></div>)}</div>{o.sponsorOffers.every((s) => s.gone) && <p className="bad">Je hebt ze allemaal weggejaagd. Volgend seizoen zijn er nieuwe sponsors.</p>}</div>}
       <div className="grid2">
         <div className="col"><div className="box"><h3>Dit seizoen</h3>{led.length ? <table><tbody>{led.map(([k, v]) => <tr key={k}><td>{k}</td><td className={`num ${v < 0 ? "bad" : "good"}`}>{fl(v)}</td></tr>)}<tr style={{ borderTop: "2px solid" }}><td>Resultaat</td><td className="num">{fl(led.reduce((s, x) => s + x[1], 0))}</td></tr></tbody></table> : <p className="muted">Nog niets geboekt.</p>}
@@ -169,7 +203,7 @@ export function Finance() {
           <div className="box"><h3>Reclameborden</h3>{o.boards ? <p>Alle borden zijn verkocht voor {fl(boardsWeekly(c))} per week.</p> : <><p>De borden langs het veld zijn leeg. Een middagje bellen levert {fl(boardsWeekly(c))} per week op.</p><div><Btn onClick={() => { act(() => { o.boards = 100; }); say("Alle borden zijn vol. Zelfs de slager doet mee."); }}>Borden verkopen</Btn></div></>}</div>
         </div>
       </div>
-    </Win>
+    </Dark>
   );
 }
 
@@ -179,21 +213,34 @@ export function Stadium() {
   const o = c.ops!;
   const run = (f: () => string | undefined, ok: string) => { const e = act(f); say(e ?? ok); };
   return (
-    <Win title={c.ground} right={<span>{capacity(o).toLocaleString("nl-NL")} plaatsen</span>}>
+    <Dark title={c.ground} right={<span>{capacity(o).toLocaleString("nl-NL")} plaatsen</span>}>
       <StadiumPlan />
       {o.builds.length > 0 && <div className="box"><h3>In aanbouw</h3>{o.builds.map((b, i) => <p key={i}>{b.label}, nog {b.weeks} {b.weeks === 1 ? "week" : "weken"}</p>)}</div>}
       <div className="grid2">{o.stands.map((s, i) => <div key={s.name} className="box"><h3>{s.name}</h3><p>{s.seat.toLocaleString("nl-NL")} zitplaatsen, {s.stand.toLocaleString("nl-NL")} staanplaatsen</p><div className="row"><Btn onClick={() => run(() => buildStand(c, i, 1000, 0), "De heipalen gaan de grond in.")}>+1.000 zitplaatsen ({fl(standCost(1000, 0))})</Btn><Btn onClick={() => run(() => buildStand(c, i, 0, 1000), "De betonmolen draait.")}>+1.000 staanplaatsen ({fl(standCost(0, 1000))})</Btn></div></div>)}</div>
       <div className="box"><h3>Het complex</h3><div className="scroll"><table><tbody>{(Object.keys(FAC) as Facility[]).map((f) => <tr key={f}><td style={{ whiteSpace: "nowrap" }}>{FAC[f].label}</td><td aria-label={`Niveau ${o.fac[f]} van 5`}>{"■".repeat(o.fac[f])}{"□".repeat(5 - o.fac[f])}</td><td>{FAC[f].info}</td><td className="num">{o.fac[f] < 5 ? <Btn className="small" onClick={() => run(() => buildFac(c, f), "De aannemer begint maandag.")}>Verbeteren ({fl(facCost(o.fac[f]))})</Btn> : "Top"}</td></tr>)}</tbody></table></div></div>
-    </Win>
+    </Dark>
   );
 }
 function StadiumPlan() {
-  const { c } = useGame(); const s = c.ops!.stands;
-  const d = (n: number) => 10 + Math.min(44, Math.sqrt(n) * 0.42);
-  const [w, n, e, z] = s.map((x) => d(x.seat + x.stand));
-  const seats = (x: (typeof s)[0]) => x.seat / Math.max(1, x.seat + x.stand);
-  const S = ({ x, y, w: ww, h, q }: { x: number; y: number; w: number; h: number; q: number }) => { const v = ww > h; return <><rect x={x} y={y} width={ww} height={h} fill="#7c828c" stroke="#23272e" strokeWidth="2" /><rect x={x + 2} y={y + 2} width={(v ? ww * q : ww) - 4} height={(v ? h : h * q) - 4} fill={c.colors[0]} /></>; };
-  return <svg viewBox="0 0 360 220" role="img" aria-label="Plattegrond van het stadion. De gekleurde delen zijn zitplaatsen." shapeRendering="crispEdges" style={{ width: "100%", maxWidth: 620, background: "#24483f" }}><S x={90} y={58 - w} w={180} h={w} q={seats(s[0])} /><S x={90} y={162} w={180} h={e} q={seats(s[2])} /><S x={84 - n} y={62} w={n} h={96} q={seats(s[1])} /><S x={276} y={62} w={z} h={96} q={seats(s[3])} /><rect x="90" y="62" width="180" height="96" fill="#358c40" /><g fill="none" stroke="#e8f3e4" strokeWidth="2"><rect x="96" y="68" width="168" height="84" /><path d="M180 68v84M96 88h22v44H96M264 88h-22v44h22" /><circle cx="180" cy="110" r="14" /></g></svg>;
+  const { c } = useGame(), o = c.ops!, GOLD = "#ffd84a";
+  // Elk blokje is een stuk tribune van ongeveer 100 plaatsen. Zitplaatsen liggen het dichtst bij het veld.
+  const PER = 100, out: React.ReactNode[] = [];
+  o.stands.forEach((st, k) => {
+    const long = k % 2 === 0, cols = long ? 16 : 10, total = Math.round((st.seat + st.stand) / PER), seats = Math.round(st.seat / PER), busy = o.builds.filter((b) => b.stand === k).reduce((n, b) => n + Math.round(((b.addSeat ?? 0) + (b.addStand ?? 0)) / PER), 0);
+    for (let n = 0; n < total + busy; n++) {
+      const row = Math.floor(n / cols), col = n % cols, inner = 11, w = (long ? 200 : 124) / cols, sp = 1 + row * 0.055, x = ((col + 0.5) / cols - 0.5) * (long ? 200 : 124) * sp, d = (long ? 78 : 118) + row * inner;
+      const fill = n >= total ? GOLD : n < seats ? "#58d0f0" : "#e8402c";
+      const a = [[-w * sp / 2, 0], [w * sp / 2, 0], [w * (sp + 0.05) / 2, inner - 2], [-w * (sp + 0.05) / 2, inner - 2]].map(([p, q]) => { const u = x + p * 0.94, v = d + q; return (k === 0 ? [u, -v] : k === 2 ? [u, v] : k === 1 ? [-v, u] : [v, u]).map((z) => z.toFixed(1)).join(); }).join(" ");
+      out.push(<polygon key={`${k}-${n}`} points={a} fill={fill} />);
+    }
+  });
+  return (
+    <figure className="plan"><svg viewBox="-235 -165 470 330" role="img" aria-label="Plattegrond van het stadion">
+      <rect x="-104" y="-66" width="208" height="132" fill="#8d9199" rx="10" /><rect x="-96" y="-60" width="192" height="120" fill="#4f9a2f" />
+      {[0, 2, 4, 6].map((i) => <rect key={i} x={-96 + i * 27.4} y="-60" width="27.4" height="120" fill="#458c28" />)}
+      <g fill="none" stroke="#f4f8ee" strokeWidth="1.5"><rect x="-90" y="-54" width="180" height="108" /><path d="M0-54v108M-90-26h24v52h-24M90-26H66v52h24" /><circle r="16" /></g>{out}
+    </svg><figcaption><span><i style={{ background: "#58d0f0" }} />Zitplaatsen</span><span><i style={{ background: "#e8402c" }} />Staanplaatsen</span><span><i style={{ background: GOLD }} />In aanbouw</span></figcaption></figure>
+  );
 }
 
 /* ---------- Teletekst ---------- */
@@ -231,7 +278,7 @@ function CupPage({ cup, names }: { cup: Cup; names: string[] }) {
 export function Programme() {
   const { g, c } = useGame();
   return (
-    <Win title="Programma"><div className="scroll"><table><thead><tr><th>Datum</th><th>Wedstrijd</th><th /><th className="num">Uitslag</th></tr></thead><tbody>{g.slots.filter((s) => s.kind !== "end").map((s, i) => {
+    <Board title="Programma"><div className="scroll"><table><thead><tr><th>Datum</th><th>Wedstrijd</th><th /><th className="num">Uitslag</th></tr></thead><tbody>{g.slots.filter((s) => s.kind !== "end").map((s, i) => {
       let h: number | undefined, a: number | undefined, res = "", me = -1;
       if (s.kind === "league") { const f = g.fixtures[c.div][s.round].find((x) => x.h === c.id || x.a === c.id)!; h = f.h; a = f.a; if (f.s) { res = f.s.join("-"); me = h === c.id ? 0 : 1; me = Math.sign(f.s[me] - f.s[1 - me]); } }
       else if (s.kind === "friendly") { h = c.id; a = g.friendly[c.id]?.[s.round]; }
@@ -242,7 +289,7 @@ export function Programme() {
       }
       if (a === undefined || h === undefined) return null;
       return <tr key={i} className={g.slots[g.slotIx] === s ? "me" : ""}><td style={{ whiteSpace: "nowrap" }}>{dt(slotDate(g.season, s))}</td><td>{teamName(g, h)} - {teamName(g, a)}</td><td className="muted">{slotLabel(s)}</td><td className={`num ${res && s.kind === "league" ? (me > 0 ? "good" : me < 0 ? "bad" : "") : ""}`}>{res}</td></tr>;
-    })}</tbody></table></div></Win>
+    })}</tbody></table></div></Board>
   );
 }
 
@@ -274,13 +321,13 @@ export function Inbox() {
 export function Honours() {
   const { m, c } = useGame();
   return (
-    <Win title="Prijzenkast">
+    <Dark title="Prijzenkast">
       <div className="grid2">
         <div className="box"><h3>Hoe sta je ervoor?</h3><table><tbody><tr><td>Doel van het bestuur</td><td>{goalText(c.ops!.goal, c.div)}</td></tr><tr><td>Vertrouwen</td><td><Bar v={m.board} label="Vertrouwen van het bestuur" /></td></tr><tr><td>Supporters</td><td><Bar v={c.fans} label="Supporters" /></td></tr><tr><td>Jouw naam in het voetbal</td><td><Bar v={m.rep} label="Reputatie" /></td></tr><tr><td>Gewonnen, gelijk, verloren</td><td>{m.won}, {m.drawn}, {m.lost}</td></tr></tbody></table></div>
         <div className="box"><h3>Gewonnen prijzen</h3>{m.trophies.length ? m.trophies.map((t) => <p key={t}>★ {t}</p>) : <p className="muted">Voorlopig staat er een bloempot. Word landskampioen met een grote naam, en Oranje belt.</p>}</div>
       </div>
       {m.history.length > 0 && <div className="scroll"><table><thead><tr><th>Seizoen</th><th>Club</th><th>Competitie</th><th className="num">Plaats</th><th>Beker</th><th>Europa</th></tr></thead><tbody>{m.history.map((h) => <tr key={h.season}><td>{h.season}/{String(h.season + 1).slice(2)}</td><td>{h.club}</td><td>{h.div ? "Eerste Divisie" : "Eredivisie"}</td><td className="num">{h.pos}</td><td>{h.cup}</td><td>{h.euro}</td></tr>)}</tbody></table></div>}
-    </Win>
+    </Dark>
   );
 }
 

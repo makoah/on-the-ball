@@ -5,7 +5,7 @@ Een voetbalmanager in de browser, in de geest van *On the Ball: League Edition* 
 ## Wat zit erin
 
 - Eredivisie en Eerste Divisie met promotie en degradatie, een bekertoernooi en een Europese beker over twee duels
-- Wedstrijden met tekstcommentaar, getekende scènes, fluitsignalen en publiek
+- Wedstrijden met tekstcommentaar, scènes in 3D met een geschilderd uiterlijk, fluitsignalen en publiek
 - Peptalk voor de wedstrijd en in de rust, met spelers die er elk anders op reageren
 - Vaardigheid van 1 tot 10 en vorm van 1 tot 20, plus conditie, moraal en karakter
 - Weektraining, ook voor hoekschoppen, vrije trappen, strafschoppen en de buitenspelval
@@ -38,11 +38,21 @@ Voor accounts op je eigen computer kopieer je `.env.example` naar `.env.local` e
 | Map | Inhoud |
 | --- | --- |
 | `src/engine` | De spelregels. Zuivere TypeScript zonder browser, met een eigen dobbelsteen: zelfde begin, zelfde uitkomst |
-| `src/client` | Tekenwerk op canvas, geluid met WebAudio, bewaren |
+| `src/client` | Geluid met WebAudio, bewaren, en 2D-beeld als reserve |
+| `src/client/three` | Het stadion, de spelers, de camera's en het schilderfilter |
+| `public/art` | Achtergronden, het spelersmodel en de bewegingen |
+| `tools/art` | De Blender- en Python-scripts waarmee die zijn gemaakt. De paden erin zijn die van de oorspronkelijke werkmap |
 | `src/components` | De schermen |
 | `src/app/api` | Inloggen en spellen bewaren |
 
 Wachtwoorden worden met scrypt versleuteld. Een spel heeft een volgnummer, zodat twee apparaten elkaars voortgang niet overschrijven.
+
+## Bronnen
+
+- Lichaam van de spelers: [MakeHuman](http://www.makehumancommunity.org), vrijgegeven onder CC0.
+- Bewegingen (lopen, trappen, springen): [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu), vrij te gebruiken. De data is verkregen van mocap.cs.cmu.edu; de database is gemaakt met steun van NSF EIA-0196217. BVH-omzetting door Bruce Hahne.
+- 3D in de browser: [three.js](https://threejs.org), MIT.
+- Kantoor, kleedkamer, klembord, stadion en tenues zijn eigen werk.
 
 ## Nog te bouwen: samen online
 

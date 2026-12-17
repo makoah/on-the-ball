@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { advance, changeClub, currentSlot, finishSlot, newSeason, nextFor, pairings, position, slotDate, slotLabel, startSlot, teamName, goalText, clubStrength, type GameState, type Match } from "../engine";
 import { unlock } from "../client/audio";
-import { drawOffice, HOTSPOTS } from "../client/office";
+import { ART } from "../client/art";
+import { CASE, CUPS, LABELS, ROOM } from "../client/office";
 import { SaveError, type Store } from "../client/storage";
 import { MatchDay } from "./MatchDay";
 import { Finance, Honours, Inbox, Lineup, Newspaper, Programme, Settings, Squad, Stadium, Teletext, Training, Transfers } from "./Screens";
@@ -79,7 +80,7 @@ export function GameView({ g, slot, rev, store, onExit }: { g: GameState; slot: 
         {saveErr && <div className="box bad row sp" role="alert" style={{ display: "flex" }}><span>Je spel is nog niet bewaard. {saveErr.msg}</span><Btn onClick={() => void flush()}>Opnieuw proberen</Btn></div>}
         {g.summary ? seasonEnd() : m.jobless ? jobless() : <>
           <nav className="nav" aria-label="Schermen">{NAV.map(([id, label]) => <Btn key={id} aria-pressed={screen === id} onClick={() => ctx.go(id)}>{label}{id === "post" && unread > 0 && <span className="badge">{unread}</span>}</Btn>)}</nav>
-          {screen === "kantoor" && <OfficeCanvas colors={c.colors} week={now.week} trophies={m.trophies.length} unread={unread > 0} lights={now.day === "wo"} go={ctx.go} />}
+          {screen === "kantoor" && <Office trophies={m.trophies.length} unread={unread} night={now.day === "wo"} go={ctx.go} />}
           <div className="next">
             <div>{next ? <><span className="muted">{next.now ? "Nu aan de beurt" : "Jouw volgende wedstrijd"}: {slotLabel(next.slot)}, {dt(slotDate(g.season, next.slot))}</span><strong>{teamName(g, next.h)} - {teamName(g, next.a)}</strong></> : <><span className="muted">Geen wedstrijden meer dit seizoen</span><strong>Op naar de prijsuitreiking</strong></>}</div>
             <Btn className="go" onClick={play}>{next?.now ? "Naar de wedstrijd" : now.week < (next?.slot.week ?? 99) ? "Week verder" : "Verder"}</Btn>
@@ -122,21 +123,14 @@ export function GameView({ g, slot, rev, store, onExit }: { g: GameState; slot: 
   }
 }
 
-function OfficeCanvas({ go, ...v }: { colors: [string, string]; week: number; trophies: number; unread: boolean; lights: boolean; go: (s: Screen) => void }) {
-  const ref = useRef<HTMLCanvasElement>(null), view = useRef(v);
-  view.current = v;
-  useEffect(() => {
-    const c = ref.current!.getContext("2d")!;
-    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    let id = 0, lastT = -1e3;
-    const loop = (t: number) => { if (t - lastT > 66) { drawOffice(c, view.current, still ? 0 : t); lastT = t; } id = requestAnimationFrame(loop); };
-    id = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(id);
-  }, []);
+function Office({ trophies, unread, night, go }: { trophies: number; unread: number; night: boolean; go: (s: Screen) => void }) {
+  const when = night ? "night" : "day", [cx, cy, cw, ch] = CASE;
   return (
     <div className="office">
-      <canvas ref={ref} width={320} height={200} aria-hidden />
-      {HOTSPOTS.map((h) => <button key={h.id} type="button" className={`hot ${h.y < 20 ? "low" : ""} ${h.x > 230 ? "r" : h.x < 20 ? "l" : ""}`} style={{ left: `${h.x / 3.2}%`, top: `${h.y / 2}%`, width: `${h.w / 3.2}%`, height: `${h.h / 2}%` }} onClick={() => go(h.id as Screen)}><span>{h.label}</span></button>)}
+      <img src={`${ART}${when}.jpg`} width={1280} height={800} alt="" />
+      {CUPS.slice(0, trophies).map(([x, y, w, h], i) => <i key={i} style={{ left: `${x}%`, top: `${y}%`, width: `${w}%`, height: `${h}%`, backgroundImage: `url(${ART}${when}_full.jpg)`, backgroundSize: `${(cw / w) * 100}% ${(ch / h) * 100}%`, backgroundPosition: `${((x - cx) / (cw - w)) * 100}% ${((y - cy) / (ch - h)) * 100}%` }} />)}
+      {unread > 0 && <em style={{ left: `${ROOM.post[0] + ROOM.post[2] - 3}%`, top: `${ROOM.post[1] - 2}%` }} aria-hidden>{unread}</em>}
+      {Object.entries(ROOM).map(([id, [x, y, w, h]]) => { const l = Math.max(0, x), r = Math.min(100, x + w); return <button key={id} type="button" className={`hot ${y < 22 ? "low" : ""} ${r > 88 ? "r" : l < 8 ? "l" : ""}`} style={{ left: `${l}%`, top: `${y}%`, width: `${r - l}%`, height: `${h}%` }} onClick={() => go(id as Screen)}><span>{LABELS[id]}</span></button>; })}
     </div>
   );
 }
