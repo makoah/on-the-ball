@@ -1,8 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import "@fontsource/vt323/latin.css";
 import "@fontsource/vt323/latin-ext.css";
-import "@fontsource/pixelify-sans/latin-500.css";
-import "@fontsource/pixelify-sans/latin-700.css";
+import "@fontsource/jersey-10/latin.css";
+import "@fontsource/jersey-10/latin-ext.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
