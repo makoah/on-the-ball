@@ -1,7 +1,8 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AGGR_NAMES, WEATHER, currentSlot, FORMATIONS, reshape, resume, slotLabel, step, STYLE_NAMES, substitute, talk, TALKS, type GameState, type Match, type MatchEvent, type Side, type Talk } from "../engine";
-import { crowdLevel, setVolume, sfx, startCrowd, stopCrowd, unlock } from "../client/audio";
+import { booth, calm, chant, crowdLevel, loadSound, readSound, setSound, sfx, startCrowd, stopCrowd, swell, unlock } from "../client/audio";
+import { Reporter } from "../client/sound/reporter";
 import { kits, type View } from "../client/scenes";
 import { flatPicture, richPicture, type Picture } from "../client/picture";
 import { Bar, Btn, Shirt, shortName, Tag, Win } from "./ui";
@@ -42,8 +43,10 @@ export function MatchDay({ g, matches, mine, onDone }: { g: GameState; matches: 
   live.current = { paused: paused || coach, speed, onlyGoals, stage };
   const skip = useRef(false);
 
-  useEffect(() => { try { setMute(!!JSON.parse(localStorage.getItem("aftrap94:geluid") ?? "{}").mute); } catch { /* standaard */ } }, []);
-  useEffect(() => { startCrowd(size); return stopCrowd; }, [size]);
+  const radio = useMemo(() => new Reporter(booth, me), [me]);
+  const opening = useRef<MatchEvent[]>([]);
+  useEffect(() => { setMute(readSound().mute); void loadSound(); return () => radio.silence(); }, [radio]);
+  useEffect(() => { startCrowd(size, m.weather === "regen"); return stopCrowd; }, [size, m]);
 
   // Het stadion wordt opgebouwd terwijl jij in de kleedkamer staat.
   useEffect(() => {
@@ -66,29 +69,34 @@ export function MatchDay({ g, matches, mine, onDone }: { g: GameState; matches: 
     if (stage !== "live" || !ready) return;
     let p = pic.current!, slow = 0;
     screen.current!.prepend(p.canvas);
-    let id = 0, prev = performance.now(), acc = 0, queue: MatchEvent[] = [], stop = false;
+    let id = 0, prev = performance.now(), acc = 0, queue: MatchEvent[] = opening.current.splice(0), stop = false;
     let scene: { e: MatchEvent; t: number; n: number; kicked: boolean; landed: boolean } | null = null;
     let wait = 0;
 
+    // Alleen voor het geluid, dus met een andere dobbelsteen dan de wedstrijd.
+    const angry = () => { if (Math.random() < 0.5) setTimeout(() => chant("koor_scheids", size), 1500); };
     const sound = (e: MatchEvent) => {
       if (e.t === "kickoff") sfx.kickoff();
       if (e.t === "half" || e.t === "extra") sfx.halftime();
       if (e.t === "full") { sfx.fulltime(); const d = m.winner !== undefined ? (m.winner === 0 ? 1 : -1) : m.score[0] - m.score[1]; setTimeout(() => (d > 0 ? sfx.cheer(size) : d < 0 ? sfx.boo(size) : undefined), 1600); }
-      if (e.t === "card" || e.t === "red") { sfx.whistle(); setTimeout(() => (e.side === 1 ? sfx.cheer(size * 0.2) : sfx.boo(size)), 350); }
+      if (e.t === "card" || e.t === "red") { sfx.whistle(); setTimeout(() => (e.side === 1 ? sfx.cheer(size * 0.2, true) : sfx.boo(size)), 350); if (e.side === 0) angry(); }
       if (e.t === "injury") sfx.whistle();
+      radio.event(e);
     };
     const result = (e: MatchEvent) => {
       const o = e.scene!.outcome, home = e.side === 0;
-      if (o === "goal") { sfx.net(); sfx.cheer(home ? size : size * 0.22); if (!home) setTimeout(() => sfx.groan(size * 0.8), 150); crowdLevel(0.3); setTimeout(() => crowdLevel(0.1 + size * 0.14), 4500); setShout("DOELPUNT!"); }
+      calm(); radio.result(e);
+      if (o === "goal") { sfx.net(); sfx.cheer(size, !home); if (!home) setTimeout(() => sfx.groan(size * 0.8), 150); crowdLevel(0.3); setTimeout(() => crowdLevel(0.1 + size * 0.14), 4500); setShout("DOELPUNT!"); }
       else if (o === "post") { sfx.post(); sfx.groan(home ? size : size * 0.5); }
-      else if (o === "offside") { sfx.whistle(); if (home) sfx.boo(size * 0.7); }
-      else if (home) sfx.groan(size * (o === "save" ? 0.9 : 0.7)); else sfx.cheer(size * 0.12);
+      else if (o === "offside") { sfx.whistle(); if (home) { sfx.boo(size * 0.7); angry(); } }
+      else if (home) sfx.groan(size * (o === "save" ? 0.9 : 0.7)); else sfx.cheer(size * 0.3, true);
       show(e);
     };
     const feed = (e: MatchEvent) => {
       if (e.scene && (!live.current.onlyGoals || e.t === "goal" || e.t === "penkick")) {
         if (e.scene.kind === "penalty" || e.scene.kind === "freekick") sfx.whistle();
         scene = { e, t: 0, n: 0, kicked: false, landed: false }; setInScene(true);
+        swell(e.side === 0 ? size : size * 0.2, p.times(e.scene).build / (live.current.speed === 2 ? 1.5 : 1)); radio.build(e);
         return;
       }
       e.lines.slice(e.scene ? -(e.tail ?? 1) : 0).forEach((text) => put({ clock: e.clock, text, goal: e.t === "goal", song: e.song }));
@@ -102,6 +110,7 @@ export function MatchDay({ g, matches, mine, onDone }: { g: GameState; matches: 
       id = requestAnimationFrame(loop);
       const raw = now - prev, dt = Math.min(80, raw); prev = now;
       const L = live.current;
+      radio.fast = L.speed === 2; radio.tick();
       // Kan het apparaat het 3D-beeld echt niet bijhouden, dan gaat het verder in 2D.
       slow = raw > 260 && document.visibilityState === "visible" ? slow + 1 : 0;
       if (slow > 25 && p.canvas.width > 400) { p.canvas.remove(); p.dispose(); p = pic.current = flatPicture(kh, ka, { home: kh, fill, night, noise: 0.15 }, [m.home.formation, m.away.formation]); screen.current!.prepend(p.canvas); }
@@ -131,11 +140,12 @@ export function MatchDay({ g, matches, mine, onDone }: { g: GameState; matches: 
       if (acc < SPEED[L.speed][1] && m.phase !== "pre") return;
       acc = 0;
       queue = step(m);
+      if (!queue.some((e) => e.t !== "info")) { radio.minute(m); const lead = m.score[0] - m.score[1]; if (!L.onlyGoals && L.speed < 2 && Math.random() < (lead > 0 ? 0.07 : 0.03)) chant(lead > 1 ? "koor_hossen" : "koor_lala", size); }
       if (!queue.length) { const clock = m.phase === "h1" && m.minute > 45 ? `45+${m.minute - 45}` : m.phase === "h2" && m.minute > 90 ? `90+${m.minute - 90}` : `${m.minute}`; setShown((s) => ({ ...s, clock })); }
     };
     id = requestAnimationFrame(loop);
     return () => { stop = true; cancelAnimationFrame(id); setShout(""); setInScene(false); p.canvas.remove(); };
-  }, [stage, ready, m, kh, ka, fill, night, size, put, show]);
+  }, [stage, ready, m, kh, ka, fill, night, size, put, show, radio]);
 
   const ground = m.home.club < 1000 ? g.clubs[m.home.club].ground : `Uit bij ${m.home.name}`;
   const minute = Math.min(m.minute, 90);
@@ -145,7 +155,7 @@ export function MatchDay({ g, matches, mine, onDone }: { g: GameState; matches: 
     const e = x.events.filter((v) => v.min <= t && (t > 45 || v.min <= 45)).pop();
     return m.phase === "pre" || !e ? [0, 0] : e.score;
   };
-  const toggleMute = () => { const n = !mute; setMute(n); let v = 0.7; try { v = JSON.parse(localStorage.getItem("aftrap94:geluid") ?? "{}").v ?? 0.7; localStorage.setItem("aftrap94:geluid", JSON.stringify({ v, mute: n })); } catch { /* niet te bewaren */ } unlock(); setVolume(v, n); };
+  const toggleMute = () => { unlock(); setMute(setSound({ mute: !mute }).mute); if (!mute) radio.silence(); };
 
   const Board = (
     <div className="board">
@@ -154,7 +164,7 @@ export function MatchDay({ g, matches, mine, onDone }: { g: GameState; matches: 
       <div className="t">{m.away.name}<div className="g">{shown.goals[1].join(", ")}</div></div>
     </div>
   );
-  const begin = () => { unlock(); resume(m); setLines([]); setStage("live"); setPaused(false); };
+  const begin = () => { unlock(); const from = m.events.length; resume(m); opening.current = m.events.slice(from); setLines([]); setStage("live"); setPaused(false); };
 
   return (
     <main className="wrap">
@@ -177,7 +187,7 @@ export function MatchDay({ g, matches, mine, onDone }: { g: GameState; matches: 
       )}
       {stage === "live" && (
         <div className="console">
-          <div className="pitch" ref={screen} role="img" aria-label="Het wedstrijdbeeld. Het verslag staat eronder in tekst.">
+          <div className={`pitch ${m.weather === "regen" ? "rain" : ""}`} ref={screen} role="img" aria-label="Het wedstrijdbeeld. Het verslag staat eronder in tekst.">
             {!ready && <p className="wait">De spelers staan in de tunnel...</p>}
             {ready > 0 && !inScene && <div className="minute"><span>{ground}</span><span>{night ? "Avondwedstrijd onder de lampen" : WEATHER[m.weather ?? "mooi"]}</span><b className="m">{shown.clock === "STR" ? "STR" : `${shown.clock}.`}<small>{shown.clock === "STR" ? "strafschoppen" : "minuut"}</small></b><strong>{m.home.name}</strong><strong>{m.away.name}</strong><b className="sc">{shown.score[0]} : {shown.score[1]}</b><span className="ft"><i>{STYLE_NAMES[us.style + 2]}</i><i>{AGGR_NAMES[us.aggr]}</i></span></div>}
             {inScene && <div className="bug">{shown.clock}&apos; {m.home.short} {shown.score[0]}-{shown.score[1]} {m.away.short}</div>}

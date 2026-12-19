@@ -216,7 +216,7 @@ export interface Side {
   shots: number; onTarget: number; corners: number; fouls: number; poss: number;
   bonus?: number;
 }
-export type Weather = "mooi" | "wind" | "kou";
+export type Weather = "mooi" | "wind" | "kou" | "regen";
 export type Phase = "pre" | "h1" | "ht" | "h2" | "etb" | "et" | "pens" | "done";
 export interface MatchEvent {
   min: number;

@@ -5,7 +5,7 @@ import {
   lineupProblem, load, loadWord, loanMax, marketOpen, moodWord, offerContract, offerWage, openContract, openDeal, PR_ACTIONS, reflow, scorers, setLoan, signSponsor, slotDate, slotsOf, slotLabel, standCost, STYLE_NAMES,
   table, teamName, TRAIN_INFO, tvWeekly, upkeep, value, worth, book, nextFor, type Cup, type Deal, type Facility, type Player, type Pos, type Talks, type TrainKind,
 } from "../engine";
-import { setVolume, sfx } from "../client/audio";
+import { readSound, setSound, sfx, type Sound } from "../client/audio";
 import { Bar, Board, Btn, Dark, dt, Face, fl, Shirt, shortName, status, Tag, useGame, Win } from "./ui";
 
 const c1 = (n: number) => n.toFixed(1).replace(".", ",");
@@ -340,14 +340,17 @@ export function Honours() {
 /* ---------- Instellingen en redactie ---------- */
 export function Settings({ onExit }: { onExit: () => void }) {
   const { g, c, act } = useGame();
-  const [snd, setSnd] = useState({ v: 0.7, mute: false }); const [club, setClub] = useState(c.id);
-  useEffect(() => { try { setSnd({ v: 0.7, mute: false, ...JSON.parse(localStorage.getItem("aftrap94:geluid") ?? "{}") }); } catch { /* standaard */ } }, []);
-  const sound = (s: typeof snd) => { setSnd(s); setVolume(s.v, s.mute); try { localStorage.setItem("aftrap94:geluid", JSON.stringify(s)); } catch { /* niet te bewaren */ } };
+  const [snd, setSnd] = useState<Sound>({ stem: 0.9, publiek: 0.7, effecten: 0.7, mute: false }); const [club, setClub] = useState(c.id);
+  useEffect(() => setSnd(readSound()), []);
+  const sound = (p: Partial<Sound>) => setSnd({ ...setSound(p) });
   const x = g.clubs[club];
   const name = (v: string, old: string) => v.slice(0, 32) || old;
   return (
     <Win title="Instellingen" right={<Btn className="small" onClick={onExit}>Bewaren en stoppen</Btn>}>
-      <div className="box"><h3>Geluid</h3><label className="field">Volume: {Math.round(snd.v * 100)}%<input type="range" min={0} max={1} step={0.05} value={snd.v} onChange={(e) => sound({ ...snd, v: Number(e.target.value) })} /></label><label className="row"><input type="checkbox" checked={snd.mute} onChange={(e) => sound({ ...snd, mute: e.target.checked })} />Alles stil</label><div className="row"><Btn onClick={() => sfx.kickoff()}>Fluitje testen</Btn><Btn onClick={() => sfx.cheer(1)}>Gejuich testen</Btn></div></div>
+      <div className="box"><h3>Geluid</h3>
+        {([["stem", "Verslaggever"], ["publiek", "Publiek en sfeer"], ["effecten", "Fluitje, bal en knoppen"]] as const).map(([k, n]) => <label key={k} className="field">{n}: {Math.round(snd[k] * 100)}%<input type="range" min={0} max={1} step={0.05} value={snd[k]} disabled={snd.mute} onChange={(e) => sound({ [k]: Number(e.target.value) })} /></label>)}
+        <label className="row"><input type="checkbox" checked={snd.mute} onChange={(e) => sound({ mute: e.target.checked })} />Alles uit</label>
+        <div className="row"><Btn onClick={() => sfx.kickoff()}>Fluitje testen</Btn><Btn onClick={() => sfx.cheer(1)}>Gejuich testen</Btn></div></div>
       <div className="box"><h3>Redactie: namen aanpassen</h3><p className="muted">Wijzigingen gelden voor dit spel en worden meteen bewaard.</p>
         <label className="field">Club<select value={club} onChange={(e) => setClub(Number(e.target.value))}>{g.clubs.map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}</select></label>
         <div key={club} className="col"><div className="grid2"><label className="field">Naam van de club<input type="text" maxLength={32} defaultValue={x.name} onBlur={(e) => act(() => { x.name = name(e.target.value.trim(), x.name); })} /></label><label className="field">Stadion<input type="text" maxLength={32} defaultValue={x.ground} onBlur={(e) => act(() => { x.ground = name(e.target.value.trim(), x.ground); })} /></label><label className="field">Afkorting<input type="text" maxLength={3} defaultValue={x.short} onBlur={(e) => act(() => { x.short = name(e.target.value.trim().toUpperCase(), x.short); })} /></label></div>

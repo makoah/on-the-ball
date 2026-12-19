@@ -446,7 +446,7 @@ export function goalLine(d: Voice, f: GoalFacts, v: Vars): string | undefined {
   return fill(fresh(d, GOAL[pick(d, k)]), { ...v, n: surname(String(v.s)), g: f.season, l: f.age, m: f.minute });
 }
 
-export const WEATHER: Record<Weather, string> = { mooi: "Prima weer om te voetballen", wind: "Harde wind, lastig voor hoge ballen", kou: "Vrieskou, het veld is hard" };
+export const WEATHER: Record<Weather, string> = { mooi: "Prima weer om te voetballen", regen: "Regen, het veld wordt zwaar", wind: "Harde wind, lastig voor hoge ballen", kou: "Vrieskou, het veld is hard" };
 
 /** Het aantal verschillende zinnen, voor de nieuwsgierigen en voor de test. */
 export const countLines = () => [BUILD, END, KIND_END, GOAL, SONGS, INFO, OTHER].reduce((n, x) => n + (JSON.stringify(x).match(/"[^"\\]*(?:\\.[^"\\]*)*"(?!:)/g)?.length ?? 0), 0);

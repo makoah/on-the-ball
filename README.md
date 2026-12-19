@@ -34,11 +34,22 @@ npm test           # regels, en seizoenen die de balans bewaken
 
 Voor accounts op je eigen computer kopieer je `.env.example` naar `.env.local` en vul je `DATABASE_URL` in.
 
+## Stem en stadiongeluid maken
+
+De verslaggever en het stadion zijn vooraf gemaakt met ElevenLabs. Tijdens het spelen wordt ElevenLabs nooit aangeroepen. Ontbreekt een opname, dan maakt het spel zelf geluid met WebAudio.
+
+1. Zet `ELEVENLABS_API_KEY` en `ELEVENLABS_VOICE_ID` in `.env.local`. Git negeert dat bestand. Zet de sleutel niet in Vercel.
+2. `npm run geluid -- --dry-run` toont wat het kost, `npm run geluid -- --proef` maakt 5 zinnen en 3 effecten, `npm run geluid` maakt de rest.
+3. Luister op `/audio/luister.html`. Klinkt iets niet goed? `npm run geluid -- --alleen naast-2`.
+
+De zinnen staan in `tools/audio/regels.json`, de prompts in `tools/audio/effecten.json`.
+
 ## Hoe het in elkaar zit
 
 | Map | Inhoud |
 | --- | --- |
 | `src/engine` | De spelregels. Zuivere TypeScript zonder browser, met een eigen dobbelsteen: zelfde begin, zelfde uitkomst |
+| `src/client/sound` | De verslaggever: wanneer hij praat, en het laden en mengen van opnames |
 | `src/client` | Geluid met WebAudio, bewaren, en 2D-beeld als reserve |
 | `src/client/three` | Het stadion, de spelers, de camera's en het schilderfilter |
 | `public/art` | Achtergronden, het spelersmodel en de bewegingen |

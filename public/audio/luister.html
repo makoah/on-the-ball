@@ -1,0 +1,6 @@
+<!doctype html><html lang="nl"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>Luisteren: Aftrap '94</title>
+<style>body{font:16px/1.45 system-ui,sans-serif;max-width:820px;margin:24px auto;padding:0 16px;background:#12201c;color:#eee}h2{margin:26px 0 6px;color:#ffd84a}div.r{display:flex;gap:12px;align-items:center;padding:6px 0;border-top:1px solid #2c4039}button{min-width:170px;min-height:40px;font:inherit;cursor:pointer}p{margin:0}</style>
+<h1>Luisteren</h1><p>Klinkt iets niet goed? Maak het opnieuw met <code>npm run geluid -- --alleen code</code></p><main></main>
+<script>
+let nu;fetch("manifest.json",{cache:"no-store"}).then(r=>r.json()).then(m=>{const M=document.querySelector("main"),E=Object.entries(m.bestanden);if(!E.length){M.textContent="Er zijn nog geen geluiden gemaakt.";return}let g="";for(const[id,x]of E){if(x.groep!==g){g=x.groep;const h=document.createElement("h2");h.textContent=g;M.append(h)}const d=document.createElement("div"),b=document.createElement("button"),p=document.createElement("p");d.className="r";b.textContent="▶ "+id;p.textContent=x.tekst;b.onclick=()=>{nu?.pause();nu=new Audio(x.bestand+"?v="+x.hash.slice(0,8));nu.loop=!!x.lus;nu.play()};d.append(b,p);M.append(d)}});
+</script></html>

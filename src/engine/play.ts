@@ -81,7 +81,7 @@ export function startSlot(g: GameState): { matches: Match[]; mine: Record<string
   for (const id of busy) if (id < 1000 && !human.has(id)) { aiTactics(g, g.clubs[id]); autoLineup(g.clubs[id]); }
   const mine: Record<string, number> = {};
   // Het weer hoort bij de dag, dus het is overal hetzelfde.
-  const winter = slot.week >= 17 && slot.week <= 33, w = rnd(g), weather: Weather = winter && w < 0.4 ? "kou" : w > 0.78 ? "wind" : "mooi";
+  const winter = slot.week >= 17 && slot.week <= 33, w = rnd(g), weather: Weather = winter && w < 0.4 ? "kou" : w > 0.78 ? "wind" : w > 0.55 ? "regen" : "mooi";
   const matches = ps.map((p, ix) => {
     const home = p.h >= 1000 ? foreignSide(g, p.h) : clubSide(g.clubs[p.h]);
     const away = p.a >= 1000 ? foreignSide(g, p.a) : clubSide(g.clubs[p.a]);

@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { CLUBS, createGame, type GameState } from "../engine";
-import { setVolume, unlock } from "../client/audio";
+import { readSound, setSound, unlock } from "../client/audio";
 import { auth, cloud, forgot, local, logout, me, resetPassword, saveEmail, type Account, type SaveInfo, type Who } from "../client/storage";
 import { GameView } from "./Game";
 import { Btn, Shirt, Win } from "./ui";
@@ -22,7 +22,7 @@ export function App() {
     void me().then(setAcc);
     const t = /^#herstel=([\w-]{20,})$/.exec(location.hash)?.[1];
     if (t) { setToken(t); history.replaceState(null, "", location.pathname); }
-    try { const s = JSON.parse(localStorage.getItem("aftrap94:geluid") ?? "{}"); setVolume(s.v ?? 0.7, !!s.mute); } catch { /* standaardgeluid */ }
+    setSound(readSound(), false);
   }, []);
   const refresh = useCallback(async () => {
     if (!acc) return;
