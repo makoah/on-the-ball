@@ -131,6 +131,20 @@ export const sfx = {
   },
   gasp(size: number) { noiseVoice(1300, 0.8, 0.12 * (0.3 + size), 0.5, 0.2, 0.5); },
   boo(size: number) { voices(14, 95, 165, [330, 640], 0.28 * (0.3 + size), 0.9, 2.2, 0.3); },
+  /** Een vak dat meezingt: een deuntje van vier maten, met veel stemmen en weinig zuiverheid. */
+  sing(size: number) {
+    if (!ctx) return;
+    const t0 = ctx.currentTime + 0.05, out = ctx.createGain(); out.gain.value = 0.1 + size * 0.16; out.connect(master);
+    const a = ctx.createBiquadFilter(), b = ctx.createBiquadFilter(), mix = ctx.createGain(); a.type = b.type = "bandpass"; a.frequency.value = 620; b.frequency.value = 1050; a.Q.value = b.Q.value = 2.2; mix.gain.value = 0.16;
+    mix.connect(a).connect(out); mix.connect(b).connect(out);
+    const tune: [number, number][] = [[0, 0.3], [0, 0.3], [4, 0.45], [2, 0.3], [0, 0.3], [5, 0.3], [4, 0.6]];
+    for (let v = 0; v < 9; v++) {
+      const o = ctx.createOscillator(), g = ctx.createGain(); o.type = "sawtooth"; g.gain.setValueAtTime(0.0001, t0);
+      const base = (v % 3 === 2 ? 220 : 147) * 2 ** ((Math.random() - 0.5) / 22); let t = t0 + Math.random() * 0.07;
+      for (const [n, l] of tune) { o.frequency.setTargetAtTime(base * 2 ** (n / 12), t, 0.025); g.gain.setTargetAtTime(1, t, 0.03); g.gain.setTargetAtTime(0.05, t + l * 0.8, 0.03); t += l; }
+      g.gain.setTargetAtTime(0, t, 0.08); o.connect(g).connect(mix); o.start(t0); o.stop(t + 0.5);
+    }
+  },
   clap() {
     // klap, klap, klap-klap-klap
     for (const d of [0, 0.42, 0.84, 1.05, 1.26]) noiseVoice(1500, 0.9, 0.09, 0.006, 0.015, 0.1, d);

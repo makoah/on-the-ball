@@ -150,6 +150,8 @@ export interface Manager {
   lost: number;
   jobless?: number[];
   nationalCoach?: boolean;
+  /** Clubs die even niet meer over een speler willen praten: speler en de week waarin het weer kan. */
+  cold?: Record<number, number>;
 }
 
 export interface MarketEntry { pid: number; club: number; ask: number }
@@ -202,6 +204,8 @@ export interface LivePlayer {
   skill: number; form: number; con: number; mor: number; char: Character;
   rating: number; yel: number; red?: boolean; inj?: number; injName?: string;
   goals: number; assists: number; played: boolean;
+  /** Leeftijd, en doelpunten en duels van voor deze wedstrijd. Alleen voor het commentaar. */
+  age?: number; sg?: number; sa?: number;
 }
 export interface Side {
   club: number; name: string; short: string; colors: [string, string];
@@ -212,6 +216,7 @@ export interface Side {
   shots: number; onTarget: number; corners: number; fouls: number; poss: number;
   bonus?: number;
 }
+export type Weather = "mooi" | "wind" | "kou";
 export type Phase = "pre" | "h1" | "ht" | "h2" | "etb" | "et" | "pens" | "done";
 export interface MatchEvent {
   min: number;
@@ -220,6 +225,10 @@ export interface MatchEvent {
   side?: 0 | 1;
   lines: string[];
   scene?: Scene;
+  /** Hoeveel regels pas na de afloop komen. Standaard één. */
+  tail?: number;
+  /** Het publiek zingt. */
+  song?: boolean;
   score: [number, number];
 }
 export interface Match {
@@ -239,6 +248,8 @@ export interface Match {
   winner?: 0 | 1;
   att: number;
   events: MatchEvent[];
+  weather?: Weather;
+  said?: string[];
   ref: string;
   /** Plaats in het wedstrijdprogramma, om de uitslag terug te boeken. */
   ix: number;

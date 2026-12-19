@@ -3,7 +3,7 @@ import { push, randomEvent } from "./events";
 import { progressBuilds, weeklyMoney } from "./finance";
 import { chance, clamp, gauss, int, weighted } from "./rng";
 import { clubStrength } from "./squad";
-import { aiBids, refreshMarket } from "./transfers";
+import { aiBids, DEADLINE, deadlineDate, refreshMarket } from "./transfers";
 import type { Club, GameState, Manager, TrainKind } from "./types";
 
 const HEAVY: Partial<Record<TrainKind, number>> = { conditie: 1.3, techniek: 1, corners: 0.6, vrijetrap: 0.6, strafschop: 0.4, buitenspel: 0.7, gymnastiek: 0.3, teamgeest: 0, herstel: -0.8, vrij: -0.6 };
@@ -61,6 +61,7 @@ export function processWeek(g: GameState, week: number) {
       if (week % 4 === 0) push(g, m, { from: "Penningmeester", title: "Rood staan", text: "De bank belt elke ochtend. Verkoop iemand, neem een lening of wees een poosje heel zuinig." });
     }
     for (const p of c.players) if (p.contract === 1 && week === 25) push(g, m, { from: "Secretariaat", title: `Contract ${p.name}`, text: `Het contract van ${p.name} loopt dit seizoen af. Zonder nieuw contract vertrekt hij gratis.` });
+    if (week === DEADLINE - 6 || week === DEADLINE - 1) push(g, m, { from: "Secretariaat", title: week === DEADLINE - 1 ? "Laatste week van de transfermarkt!" : "De transfermarkt gaat bijna dicht", text: `Na ${deadlineDate(g).toLocaleDateString("nl-NL", { day: "numeric", month: "long", timeZone: "UTC" })} kunnen we tot de zomer niemand meer kopen of verkopen. Is de selectie breed genoeg voor het einde van het seizoen?` });
     if (m.board < 25 && week % 3 === 0) push(g, m, { from: "Voorzitter", title: "We moeten praten", text: "Het bestuur heeft het volste vertrouwen in je. Je weet wat dat in het voetbal betekent." });
     if (m.board <= 4) sack(g, m);
   }

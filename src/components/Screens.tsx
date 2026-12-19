@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import {
-  AGGR_NAMES, answer, askSponsor, autoLineup, avgRating, bid, boardsWeekly, buildFac, buildStand, capacity, CHAR_INFO, CUP_ROUNDS, DEADLINE, doPR, EURO_ROUNDS, FAC, facCost, findPlayer, fit, FORMATIONS, goalText,
+  AGGR_NAMES, answer, approach, askSponsor, bestLineup, avgRating, bid, boardsWeekly, buildFac, buildStand, capacity, CHAR_INFO, CUP_ROUNDS, deadlineDate, doPR, EURO_ROUNDS, FAC, facCost, findPlayer, fit, followPlayers, FORMATIONS, goalText, hangUp,
   lineupProblem, load, loadWord, loanMax, marketOpen, moodWord, offerContract, offerWage, openContract, openDeal, PR_ACTIONS, reflow, scorers, setLoan, signSponsor, slotDate, slotsOf, slotLabel, standCost, STYLE_NAMES,
   table, teamName, TRAIN_INFO, tvWeekly, upkeep, value, worth, book, nextFor, type Cup, type Deal, type Facility, type Player, type Pos, type Talks, type TrainKind,
 } from "../engine";
@@ -59,12 +59,15 @@ export function Lineup() {
   const t = c.tactics, slots = slotsOf(t.formation);
   const get = (id: number) => c.players.find((p) => p.id === id);
   const problem = lineupProblem(c);
+  const told = (f?: string) => { if (f) say(`De opstelling is nu ${f}.`); };
   const swap = (id: number) => {
     if (sel === null) { setSel(id); return; }
     if (sel !== id) act(() => {
       const where = (x: number): [number[], number] | null => { let i = c.xi.indexOf(x); if (i >= 0) return [c.xi, i]; i = c.bench.indexOf(x); return i >= 0 ? [c.bench, i] : null; };
       const a = where(sel), b = where(id);
       if (a && b) { a[0][a[1]] = id; b[0][b[1]] = sel; } else if (a) a[0][a[1]] = id; else if (b) b[0][b[1]] = sel;
+      // Komt er iemand in de elf, dan volgt de opstelling de spelers. Twee van plek wisselen op het veld verandert niets.
+      if ((a?.[0] === c.xi) !== (b?.[0] === c.xi)) told(followPlayers(c));
     });
     setSel(null);
   };
@@ -72,16 +75,13 @@ export function Lineup() {
     if (sel !== null) { swap(p.id); return; }
     const i = c.xi.indexOf(p.id);
     if (i < 0 && !fit(p)) { say(`${p.name} kan niet spelen: ${status(p).toLowerCase()}.`); return; }
-    if (i < 0 && !c.xi.some((x) => !get(x))) { say("Er staan er al elf. Klik eerst iemand weg."); return; }
+    if (i < 0 && !c.xi.some((x) => !get(x))) { say("Er staan er al elf. Klik eerst iemand weg, of klik op het veld op de man die hij moet vervangen."); return; }
     act(() => {
       if (i >= 0) { c.xi[i] = 0; return; }
       c.bench = c.bench.filter((x) => x !== p.id);
       const free = c.xi.map((x, k) => (get(x) ? -1 : k)).filter((k) => k >= 0);
       c.xi[free.find((k) => slots[k] === p.pos) ?? free[0]] = p.id;
-      if (!c.xi.every((x) => get(x))) return;
-      // De elf zijn compleet: past de keuze bij een bekende opstelling, dan wordt dat de opstelling.
-      const n = (q: string) => c.xi.filter((x) => get(x)!.pos === q).length, f = `${n("V")}-${n("M")}-${n("A")}`;
-      if (n("K") === 1 && FORMATIONS.includes(f) && f !== t.formation) { t.formation = f; reflow(c); }
+      told(followPlayers(c));
     });
   };
   const bench = (p: Player) => act(() => {
@@ -106,7 +106,7 @@ export function Lineup() {
   const strength = (n: string, d: ReturnType<typeof dept> | null) => d && <table className="str"><caption>{n}</caption><tbody>{([["Keeper", d.K], ["Verdediging", d.V], ["Middenveld", d.M], ["Aanval", d.A], ["Moraal", d.mor]] as [string, number][]).map(([l, v]) => <tr key={l}><td>{l}</td><td className="num">{c1(v)}</td></tr>)}<tr className="tot"><td>Totaal</td><td className="num">{c1(d.sum)}</td></tr></tbody></table>;
   const group = { K: "K", V: "V", M: "M", A: "A" } as const;
   return (
-    <Board title={next ? `${teamName(g, next.h)} - ${teamName(g, next.a)}` : "Opstelling en tactiek"} right={<Btn className="small" onClick={() => { act(() => autoLineup(c)); setSel(null); }}>Laat de assistent kiezen</Btn>}>
+    <Board title={next ? `${teamName(g, next.h)} - ${teamName(g, next.a)}` : "Opstelling en tactiek"} right={<Btn className="small" onClick={() => { act(() => bestLineup(c)); setSel(null); say(`De assistent kiest ${t.formation}, met de beste spelers op hun eigen plek.`); }}>Laat de assistent kiezen</Btn>}>
       <p className={problem ? "bad" : "muted"}>{problem ?? (sel ? `${get(sel)?.name} gekozen. Klik op de speler met wie hij van plek moet wisselen.` : "Klik op een naam om hem op te stellen of weg te halen. B zet hem op de bank.")}</p>
       <div className="sheet">
         <div className="scroll"><table className="roster"><thead><tr><th /><th>Speler</th><th className="num">Lft</th><th className="num">Vh</th><th className="num">Vorm</th><th className="num">Waarde</th><th>Conditie</th><th>Bank</th></tr></thead>
@@ -155,7 +155,7 @@ export function Training() {
 /* ---------- Transfers ---------- */
 export function Transfers() {
   const { g, m, c, act } = useGame();
-  const [deal, setDeal] = useState<Deal | null>(null); const [amt, setAmt] = useState(0); const [years, setYears] = useState(3); const [pos, setPos] = useState("");
+  const [deal, setDeal] = useState<Deal | null>(null); const [amt, setAmt] = useState(0); const [years, setYears] = useState(3); const [pos, setPos] = useState(""); const [from, setFrom] = useState(-1);
   const list = g.market.map((e) => ({ e, f: findPlayer(g, e.pid) })).filter((x) => x.f && (!pos || x.f.p.pos === pos)).sort((a, b) => b.f!.p.skill - a.f!.p.skill);
   const dp = deal && findPlayer(g, deal.pid)?.p;
   const upd = (d: Deal) => { setDeal(d); if (d.stage === "player" && deal?.stage === "club") setAmt(d.wageAsk); if (d.stage === "done") sfx.cash(); };
@@ -167,11 +167,17 @@ export function Transfers() {
             <p className="say">{deal.text}</p><p className="muted">Stemming: {moodWord(deal.mood)}</p>
             {deal.stage === "club" && <div className="row"><label className="field">Jouw bod in guldens<input type="number" min={0} step={5000} value={amt} onChange={(e) => setAmt(Number(e.target.value))} /></label><Btn className="go" onClick={() => upd(act(() => bid(g, m, deal, amt)))}>Bieden</Btn></div>}
             {deal.stage === "player" && <div className="row"><label className="field">Salaris per week<input type="number" min={0} step={50} value={amt} onChange={(e) => setAmt(Number(e.target.value))} /></label><label className="field">Jaren<select value={years} onChange={(e) => setYears(Number(e.target.value))}>{[1, 2, 3, 4].map((y) => <option key={y}>{y}</option>)}</select></label><Btn className="go" onClick={() => upd(act(() => offerWage(g, m, deal, amt, years)))}>Voorstellen</Btn></div>}
-            <div><Btn className="small" onClick={() => { if (deal.stage === "off") act(() => { g.market = g.market.filter((e) => e.pid !== deal.pid); }); setDeal(null); }}>{deal.stage === "done" || deal.stage === "off" ? "Sluiten" : "Ophangen"}</Btn></div>
+            <div><Btn className="small" onClick={() => { if (deal.stage === "off") act(() => hangUp(g, m, deal)); setDeal(null); }}>{deal.stage === "done" || deal.stage === "off" ? "Sluiten" : "Ophangen"}</Btn></div>
           </div></div>
         </div>
       )}
-      {!marketOpen(g) ? <p>De markt is dicht. Na week {DEADLINE} mag er niet meer worden gekocht, tot het volgende seizoen.</p> : <>
+      {marketOpen(g) && <p className={g.slots[g.slotIx].week > 28 ? "bad" : "muted"}>De markt sluit na {dt(deadlineDate(g))}. Daarna kun je tot de zomer niet meer kopen of verkopen.</p>}
+      {!marketOpen(g) ? <><p>De markt is dicht. De transferperiode eindigde op {dt(deadlineDate(g))}. In de zomer, aan het begin van het nieuwe seizoen, kun je weer kopen en verkopen.</p><p className="muted">Wat nu nog wel kan: aflopende contracten verlengen bij Selectie. Doe dat voor het einde van het seizoen, anders vertrekt zo'n speler gratis.</p></> : <>
+        <div className="box"><h3>Zelf een club bellen</h3><p>Je mag ook vragen naar een speler die niet op de lijst staat. Zijn club hoeft hem niet kwijt, dus dat kost meer.</p>
+          <label className="field">Club<select value={from} onChange={(e) => setFrom(Number(e.target.value))}><option value={-1}>Kies een club</option>{[0, 1].map((d) => <optgroup key={d} label={d ? "Eerste Divisie" : "Eredivisie"}>{g.clubs.filter((k) => k.div === d && k.id !== c.id && !k.ops).sort((a, b) => a.name.localeCompare(b.name)).map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}</optgroup>)}</select></label>
+          {from >= 0 && <div className="scroll"><table><thead><tr><th>Pos</th><th>Naam</th><th className="num">Lft</th><th className="num">Vaardigheid</th><th className="num">Vorm</th><th className="num">Marktwaarde</th><th /></tr></thead><tbody>{g.clubs[from].players.filter((p) => !pos || p.pos === pos).sort((a, b) => "KVMA".indexOf(a.pos) - "KVMA".indexOf(b.pos) || b.skill - a.skill).map((p) => { const on = g.market.find((e) => e.pid === p.id); return <tr key={p.id}><td><Tag p={p.pos} /></td><td>{p.name}{p.inj ? <span className="bad"> geblesseerd</span> : null}</td><td className="num">{p.age}</td><td className="num">{Math.round(p.skill)}</td><td className="num">{Math.round(p.form)}</td><td className="num">{fl(worth(p))}</td><td><Btn className="small" onClick={() => { const d = act(() => (on ? openDeal(g, m, on) : approach(g, m, p.id))); setDeal(d); setAmt(d.ask); window.scrollTo(0, 0); }}>{on ? "Bellen (staat op de lijst)" : "Bellen"}</Btn></td></tr>; })}</tbody></table></div>}
+        </div>
+        <h3>Te koop</h3>
         <div className="row sp"><div className="seg" role="group" aria-label="Positie">{[["", "Alles"], ["K", "Keepers"], ["V", "Verdedigers"], ["M", "Middenvelders"], ["A", "Aanvallers"]].map(([k, n]) => <Btn key={k} aria-pressed={pos === k} onClick={() => setPos(k)}>{n}</Btn>)}</div></div>
         {list.length === 0 ? <p>Niemand op de lijst. Kijk volgende week nog eens.</p> : <div className="scroll"><table><thead><tr><th>Pos</th><th>Naam</th><th className="num">Lft</th><th className="num">Vaardigheid</th><th className="num">Vorm</th><th>Club</th><th className="num">Vraagprijs</th><th /></tr></thead><tbody>{list.map(({ e, f }) => <tr key={e.pid}><td><Tag p={f!.p.pos} /></td><td>{f!.p.name}{f!.p.inj ? <span className="bad"> geblesseerd</span> : null}</td><td className="num">{f!.p.age}</td><td className="num">{Math.round(f!.p.skill)}</td><td className="num">{Math.round(f!.p.form)}</td><td>{f!.c.name}</td><td className="num">{fl(e.ask)}</td><td><Btn className="small" onClick={() => { setDeal(act(() => openDeal(g, m, e))); setAmt(e.ask); window.scrollTo(0, 0); }}>Bellen</Btn></td></tr>)}</tbody></table></div>}
         <p className="muted">Zelf iemand verkopen? Zet hem bij Selectie op de transferlijst. Biedingen komen in je postvak.</p></>}

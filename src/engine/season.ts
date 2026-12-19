@@ -70,6 +70,7 @@ export function newSeason(g: GameState, choice: { club?: number; national?: bool
   t0.slice(-2).forEach((r) => { g.clubs[r.id].div = 1; });
   t1.slice(0, 2).forEach((r) => { g.clubs[r.id].div = 0; });
   g.season++; g.slotIx = 0; g.slots = makeSlots();
+  for (const x of g.managers) x.cold = undefined;
 
   const left: string[] = [], youth: string[] = [];
   for (const c of g.clubs) {

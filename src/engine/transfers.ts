@@ -1,3 +1,4 @@
+import { slotDate } from "./create";
 import { book } from "./finance";
 import { chance, clamp, gauss, pick, rnd, shuffle } from "./rng";
 import { autoLineup, clubStrength, makePlayer, wageOf, worth } from "./squad";
@@ -7,6 +8,9 @@ export const DEADLINE = 34;
 export const MAX_SQUAD = 28;
 export const MIN_SQUAD = 14;
 export const marketOpen = (g: GameState) => g.slots[g.slotIx].week <= DEADLINE;
+
+/** De laatste speeldag waarop je nog zaken kunt doen. */
+export const deadlineDate = (g: GameState) => slotDate(g.season, g.slots.filter((s) => s.week <= DEADLINE).at(-1)!);
 
 export function findPlayer(g: GameState, pid: number): { p: Player; c: Club } | undefined {
   for (const c of g.clubs) { const p = c.players.find((x) => x.id === pid); if (p) return { p, c }; }
@@ -31,6 +35,27 @@ export function refreshMarket(g: GameState) {
 export interface Deal {
   pid: number; club: number; stage: "club" | "player" | "done" | "off";
   ask: number; floor: number; fee: number; wageAsk: number; wageFloor: number; years: number; mood: number; text: string;
+}
+
+/** Bellen over een speler die niet te koop staat. Dezelfde week opnieuw bellen geeft hetzelfde antwoord. */
+export function approach(g: GameState, m: Manager, pid: number): Deal {
+  const { p, c } = findPlayer(g, pid)!, me = g.clubs[m.club], week = g.slots[g.slotIx].week;
+  const d = { rng: pid * 7919 + g.season * 64 + week };
+  const off = (text: string): Deal => ({ pid, club: c.id, stage: "off", ask: 0, floor: 0, fee: 0, wageAsk: 0, wageFloor: 0, years: 3, mood: 20, text });
+  if (!marketOpen(g)) return off("\"De markt is dicht. Belt u in de zomer nog eens.\"");
+  if ((m.cold?.[pid] ?? 0) > week) return off(`"U weer? Over ${p.name} hebben wij het voorlopig niet meer."`);
+  if (p.skill - clubStrength(me) > 2.5) return off(`"Wij hebben het ${p.name} gevraagd. Hij moest eerst opzoeken waar ${me.name} ligt. Nee, dus."`);
+  const rank = [...c.players].sort((a, b) => b.skill - a.skill).indexOf(p);
+  if (rank < 3 && rnd(d) < 0.35) return off(`"${p.name}? Die gaat nergens heen. Onze supporters steken het stadion in brand."`);
+  const ask = Math.round((worth(p) * (1.3 + rnd(d) * 0.4 + (rank < 3 ? 0.5 : rank < 8 ? 0.2 : 0))) / 5000) * 5000;
+  const x = openDeal({ ...g, rng: d.rng }, m, { pid, club: c.id, ask });
+  return { ...x, floor: Math.round(ask * (0.84 + rnd(d) * 0.1)), mood: 60, text: `"${p.name} staat niet te koop. Maar goed, voor f ${ask.toLocaleString("nl-NL")} luisteren wij."` };
+}
+/** Een mislukt gesprek: deze speler is voorlopig van tafel. */
+export function hangUp(g: GameState, m: Manager, d: Deal) {
+  const week = g.slots[g.slotIx].week;
+  g.market = g.market.filter((e) => e.pid !== d.pid);
+  if (d.ask && !((m.cold?.[d.pid] ?? 0) > week)) m.cold = { ...m.cold, [d.pid]: week + 5 };
 }
 
 const face = (m: number) => (m > 66 ? "vriendelijk" : m > 36 ? "afwachtend" : "geïrriteerd");

@@ -1,4 +1,5 @@
 export * from "./types";
+export * from "./commentary";
 export * from "./create";
 export * from "./data";
 export * from "./events";

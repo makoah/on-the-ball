@@ -19,7 +19,8 @@ Een voetbalmanager in de browser, in de geest van *On the Ball: League Edition* 
 1. Ga in Vercel naar **Add New > Project** en importeer deze repository. De standaardinstellingen kloppen.
 2. Open in het project **Storage**, kies **Neon (Postgres)** en koppel de database aan het project. Vercel vult `DATABASE_URL` zelf in.
 3. Wil je niet dat iedereen een account kan maken? Zet dan bij **Settings > Environment Variables** een eigen `INVITE_CODE`.
-4. Start een nieuwe deployment, zodat de instellingen worden gebruikt.
+4. Voor **Wachtwoord vergeten?** moet het spel e-mail kunnen versturen. Zet bij dezelfde instellingen `MAIL_USER` (een Gmail-adres) en `MAIL_PASSWORD` (een [app-wachtwoord](https://myaccount.google.com/apppasswords) van dat adres). Een andere aanbieder kan ook: zie `.env.example`.
+5. Start een nieuwe deployment, zodat de instellingen worden gebruikt.
 
 De tabellen worden bij het eerste gebruik aangemaakt. Zonder database werkt het spel ook, maar dan alleen als gast.
 

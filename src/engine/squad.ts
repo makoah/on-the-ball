@@ -1,4 +1,4 @@
-import { FIRST, LAST } from "./data";
+import { FIRST, FORMATIONS, LAST } from "./data";
 import { value } from "./match";
 import { chance, clamp, gauss, int, pick, weighted, type Dice } from "./rng";
 import type { Character, Club, Player, Pos, Tactics } from "./types";
@@ -43,25 +43,57 @@ export function autoLineup(c: Club, pool: Player[] = c.players) {
   slots.forEach((s, i) => { xi[i] = take(s, true); });
   slots.forEach((s, i) => { if (!xi[i]) xi[i] = take(s, false); });
   c.xi = xi;
-  const bench: number[] = [];
-  const k = free.filter((p) => p.pos === "K").sort((a, b) => value(b) - value(a))[0];
-  if (k) { bench.push(k.id); free.splice(free.indexOf(k), 1); }
-  for (const p of free.filter((q) => q.pos !== "K").sort((a, b) => value(b) - value(a)).slice(0, 4)) bench.push(p.id);
-  c.bench = bench;
+  c.bench = pickBench(free);
   fixTakers(c);
 }
 
-/** Houdt de gekozen spelers, maar deelt ze opnieuw in na een andere opstelling. */
+/** Voor elke linie de beste vervanger, en daarna de beste die overblijft. */
+export function pickBench(free: Player[], max = 5): number[] {
+  const left = [...free].sort((a, b) => value(b) - value(a)), out: Player[] = [];
+  for (const pos of ["K", "V", "M", "A"] as Pos[]) { const p = left.find((x) => x.pos === pos); if (p) out.push(p); }
+  for (const p of left) if (out.length < max && p.pos !== "K" && !out.includes(p)) out.push(p);
+  return out.slice(0, max).map((p) => p.id);
+}
+
+/** De assistent: kijkt eerst wie er goed is, en kiest daar de opstelling bij. */
+export function bestLineup(c: Club) {
+  const was = c.tactics.formation;
+  const score = (f: string) => {
+    const t: Club = { ...c, tactics: { ...c.tactics, formation: f } };
+    autoLineup(t);
+    const slots = slotsOf(f);
+    // Bij bijna gelijke stand blijft de oude opstelling staan.
+    return t.xi.reduce((s, id, i) => { const p = c.players.find((x) => x.id === id); return s + (p ? value(p, slots[i]) : 0); }, 0) * (f === was ? 1.005 : 1);
+  };
+  c.tactics.formation = FORMATIONS.map((f) => ({ f, s: score(f) })).sort((a, b) => b.s - a.s)[0].f;
+  autoLineup(c);
+}
+
+/** Na een andere opstelling: wie op zijn eigen plek past blijft staan, en voor een open plek komt een speler die daar hoort. */
 export function reflow(c: Club) {
-  const chosen = new Set(c.xi);
-  const bench = c.bench;
-  const cur = c.players.filter((p) => chosen.has(p.id));
-  if (cur.length < 11) return autoLineup(c);
-  const t: Club = { ...c, players: cur };
-  autoLineup(t, cur);
-  c.xi = t.xi.every(Boolean) ? t.xi : c.xi;
-  c.bench = bench.filter((id) => !c.xi.includes(id));
+  const slots = slotsOf(c.tactics.formation), xi = slots.map(() => 0);
+  const ok = c.players.filter(fit), chosen = ok.filter((p) => c.xi.includes(p.id)), bench = ok.filter((p) => c.bench.includes(p.id) && !chosen.includes(p)), rest = ok.filter((p) => !chosen.includes(p) && !bench.includes(p));
+  const used = new Set<number>();
+  const put = (pool: Player[], own: boolean) => slots.forEach((s, i) => {
+    if (xi[i]) return;
+    const p = pool.filter((x) => !used.has(x.id) && (own ? x.pos === s : s === "K" || x.pos !== "K")).sort((a, b) => value(b, s) - value(a, s))[0];
+    if (p) { xi[i] = p.id; used.add(p.id); }
+  });
+  put(chosen, true); put(bench, true); put(rest, true); put(chosen, false); put(bench, false); put(rest, false); put(ok, false);
+  c.xi = xi;
+  const free = [...chosen, ...bench].filter((p) => !used.has(p.id));
+  c.bench = free.length > 5 ? pickBench(free) : free.map((p) => p.id);
   fixTakers(c);
+}
+
+/** Past de elf bij een andere bekende opstelling, dan volgt de opstelling de spelers. Geeft de nieuwe opstelling terug. */
+export function followPlayers(c: Club): string | undefined {
+  const xi = c.xi.map((id) => c.players.find((p) => p.id === id));
+  if (!xi.every((p) => p && fit(p))) return undefined;
+  const n = (q: Pos) => xi.filter((p) => p!.pos === q).length, f = `${n("V")}-${n("M")}-${n("A")}`;
+  if (n("K") !== 1 || !FORMATIONS.includes(f) || f === c.tactics.formation) return undefined;
+  c.tactics.formation = f; reflow(c);
+  return f;
 }
 
 export function fixTakers(c: Club) {

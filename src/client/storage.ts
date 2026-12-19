@@ -2,7 +2,7 @@ import { currentSlot, position, type GameState } from "../engine";
 
 export interface Label { manager: string; club: string; colors: [string, string]; season: number; week: number; pos: number }
 export interface SaveInfo { slot: number; rev: number; label: Label; at: string }
-export interface Account { accounts: boolean; codeNeeded: boolean; user: string | null; down?: boolean }
+export interface Account { accounts: boolean; codeNeeded: boolean; user: string | null; email?: string | null; mail?: boolean; down?: boolean }
 
 export class SaveError extends Error { constructor(m: string, readonly status: number) { super(m); } }
 
@@ -15,7 +15,11 @@ async function api<T>(path: string, method = "GET", body?: unknown): Promise<T> 
   return j as T;
 }
 export const me = () => api<Account>("/api/me").catch(() => ({ accounts: false, codeNeeded: false, user: null, down: true }) as Account);
-export const auth = (action: "login" | "register", name: string, password: string, code: string) => api<{ user: string }>(`/api/auth/${action}`, "POST", { name, password, code });
+export interface Who { user: string; email: string | null }
+export const auth = (action: "login" | "register", f: { name: string; password: string; code: string; email: string }) => api<Who>(`/api/auth/${action}`, "POST", f);
+export const forgot = (email: string) => api("/api/auth/forgot", "POST", { email });
+export const resetPassword = (token: string, password: string) => api<Who>("/api/auth/reset", "POST", { token, password });
+export const saveEmail = (email: string, password: string) => api<{ email: string }>("/api/auth/email", "POST", { email, password });
 export const logout = () => api("/api/auth/logout", "POST", {});
 
 export function labelOf(g: GameState): Label {

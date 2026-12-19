@@ -6,13 +6,13 @@ import { playOut } from "./match";
 import { clamp, gauss, int, pick, rnd } from "./rng";
 import { aiTactics, autoLineup, clubStrength, lineupProblem, slotsOf } from "./squad";
 import { position, teamName } from "./table";
-import type { Club, Cup, GameState, LivePlayer, Manager, Match, Player, Pos, SetPieces, Side, Slot } from "./types";
+import type { Club, Cup, GameState, LivePlayer, Manager, Match, Player, Pos, SetPieces, Side, Slot, Weather } from "./types";
 import { processWeek } from "./week";
 import { endSeason } from "./season";
 
 const live = (p: Player, slot: Pos): LivePlayer => ({
   id: p.id, name: p.name, pos: p.pos, slot, skill: p.skill, form: p.form, con: p.con, mor: p.mor, char: p.char,
-  rating: 6, yel: 0, goals: 0, assists: 0, played: true,
+  rating: 6, yel: 0, goals: 0, assists: 0, played: true, age: p.age, sg: p.goals, sa: p.apps,
 });
 const aiSet = (str: number): SetPieces => { const v = 12 + str * 4.5; return { corner: v, freekick: v, penalty: v, offside: v, gym: v }; };
 
@@ -80,12 +80,14 @@ export function startSlot(g: GameState): { matches: Match[]; mine: Record<string
   }
   for (const id of busy) if (id < 1000 && !human.has(id)) { aiTactics(g, g.clubs[id]); autoLineup(g.clubs[id]); }
   const mine: Record<string, number> = {};
+  // Het weer hoort bij de dag, dus het is overal hetzelfde.
+  const winter = slot.week >= 17 && slot.week <= 33, w = rnd(g), weather: Weather = winter && w < 0.4 ? "kou" : w > 0.78 ? "wind" : "mooi";
   const matches = ps.map((p, ix) => {
     const home = p.h >= 1000 ? foreignSide(g, p.h) : clubSide(g.clubs[p.h]);
     const away = p.a >= 1000 ? foreignSide(g, p.a) : clubSide(g.clubs[p.a]);
     const att = p.h >= 1000 ? Math.round(g.foreign[p.h - 1000].str * 5200 * (0.7 + rnd(g) * 0.3)) : 0;
     const m: Match = {
-      rng: int(g, 1, 2 ** 30), kind: slot.kind, home, away, minute: 0, endAt: 45, phase: "pre", score: [0, 0], knockout: p.ko, first: p.first, att, events: [], ref: pick(g, REFS), ix,
+      rng: int(g, 1, 2 ** 30), kind: slot.kind, home, away, minute: 0, endAt: 45, phase: "pre", score: [0, 0], knockout: p.ko, first: p.first, att, events: [], ref: pick(g, REFS), ix, weather,
     };
     if (p.h < 1000) { const c = crowd(g, g.clubs[p.h], strOf(g, p.a), slot.kind); m.att = c.att; gate.set(m, c.money); }
     const who = human.get(p.h) ?? human.get(p.a);

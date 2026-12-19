@@ -98,7 +98,7 @@ td button.link, button.link { background: none; border: 0; padding: 0; text-deco
 .pitch .shout { position: absolute; inset: 10% 0 auto; text-align: center; font: 400 clamp(34px, 9vw, 92px)/1 var(--kop); color: var(--geel); text-shadow: 4px 4px 0 #000, -2px -2px 0 #000; animation: blink .34s steps(2) infinite; pointer-events: none; }
 @keyframes blink { 50% { color: #fff; } }
 .ticker { background: #0f1d4a; padding: 8px 12px; height: 206px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; border: 3px solid; border-color: #1b2a4d #c4d3ee #c4d3ee #1b2a4d; }
-.ticker p { max-width: none; color: #fff; font-size: 23px; line-height: 1.08; } .ticker p:nth-child(even) { color: #9fb0da; } .ticker p.goal { color: var(--geel); }
+.ticker p { max-width: none; color: #fff; font-size: 23px; line-height: 1.08; } .ticker p:nth-child(even) { color: #9fb0da; } .ticker p.goal { color: var(--geel); } .ticker p.song { color: #8fe3b0; }
 .fields { display: grid; gap: 6px; grid-template-rows: repeat(3, 1fr); height: 206px; }
 .fx { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 4px 2px 10px; color: #0d1430; background: linear-gradient(#a9bddf, #7f97c5); border: 2px solid; border-color: #d5e0f4 #2b3d68 #2b3d68 #d5e0f4; line-height: 1; min-width: 0; } .fx span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fx b { font: 400 31px/1 var(--kop); background: #07102e; color: #fff; padding: 8px 10px; white-space: nowrap; } .fx.fresh b { color: var(--geel); animation: blink .5s steps(2) 6; }

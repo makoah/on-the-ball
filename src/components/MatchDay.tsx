@@ -1,13 +1,13 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AGGR_NAMES, currentSlot, FORMATIONS, reshape, resume, slotLabel, step, STYLE_NAMES, substitute, talk, TALKS, type GameState, type Match, type MatchEvent, type Side, type Talk } from "../engine";
+import { AGGR_NAMES, WEATHER, currentSlot, FORMATIONS, reshape, resume, slotLabel, step, STYLE_NAMES, substitute, talk, TALKS, type GameState, type Match, type MatchEvent, type Side, type Talk } from "../engine";
 import { crowdLevel, setVolume, sfx, startCrowd, stopCrowd, unlock } from "../client/audio";
 import { kits, type View } from "../client/scenes";
 import { flatPicture, richPicture, type Picture } from "../client/picture";
 import { Bar, Btn, Shirt, shortName, Tag, Win } from "./ui";
 
 type Stage = "talk" | "live" | "after";
-interface Line { clock: string; text: string; goal?: boolean }
+interface Line { clock: string; text: string; goal?: boolean; song?: boolean }
 const SPEED = [["Rustig", 900], ["Normaal", 480], ["Vlug", 170]] as const;
 
 export function MatchDay({ g, matches, mine, onDone }: { g: GameState; matches: Match[]; mine: number; onDone: () => void }) {
@@ -91,10 +91,11 @@ export function MatchDay({ g, matches, mine, onDone }: { g: GameState; matches: 
         scene = { e, t: 0, n: 0, kicked: false, landed: false }; setInScene(true);
         return;
       }
-      e.lines.slice(e.scene ? -1 : 0).forEach((text) => put({ clock: e.clock, text, goal: e.t === "goal" }));
+      e.lines.slice(e.scene ? -(e.tail ?? 1) : 0).forEach((text) => put({ clock: e.clock, text, goal: e.t === "goal", song: e.song }));
+      if (e.song) { sfx.clap(); sfx.sing(e.side ? size * 0.35 : size); }
       if (e.scene) result(e); else show(e);
       sound(e);
-      wait = e.t === "info" ? 0 : e.t === "full" || e.t === "half" || e.t === "extra" ? 2600 : 1100;
+      wait = e.song ? 2600 : e.t === "info" ? 700 : e.t === "full" || e.t === "half" || e.t === "extra" ? 2600 : 1100;
     };
     const loop = (now: number) => {
       if (stop) return;
@@ -106,7 +107,7 @@ export function MatchDay({ g, matches, mine, onDone }: { g: GameState; matches: 
       if (slow > 25 && p.canvas.width > 400) { p.canvas.remove(); p.dispose(); p = pic.current = flatPicture(kh, ka, { home: kh, fill, night, noise: 0.15 }, [m.home.formation, m.away.formation]); screen.current!.prepend(p.canvas); }
       if (L.paused) return;
       if (scene) {
-        const s = scene, sc = s.e.scene!, T = p.times(sc), texts = s.e.lines, before = texts.length - (s.e.t === "penkick" ? 2 : 1);
+        const s = scene, sc = s.e.scene!, T = p.times(sc), texts = s.e.lines, before = texts.length - (s.e.tail ?? 1);
         s.t += dt * (L.speed === 2 ? 1.5 : 1);
         if (skip.current) { skip.current = false; s.t = Math.max(s.t, T.total - 60); }
         while (s.n < before && s.t > (s.n / before) * T.build * 0.92) { put({ clock: s.e.clock, text: texts[s.n] }); if (s.n === before - 1) sfx.gasp(size); s.n++; }
@@ -178,11 +179,11 @@ export function MatchDay({ g, matches, mine, onDone }: { g: GameState; matches: 
         <div className="console">
           <div className="pitch" ref={screen} role="img" aria-label="Het wedstrijdbeeld. Het verslag staat eronder in tekst.">
             {!ready && <p className="wait">De spelers staan in de tunnel...</p>}
-            {ready > 0 && !inScene && <div className="minute"><span>{ground}</span><span>{night ? "Avondwedstrijd onder de lampen" : "Prima weer om te voetballen"}</span><b className="m">{shown.clock === "STR" ? "STR" : `${shown.clock}.`}<small>{shown.clock === "STR" ? "strafschoppen" : "minuut"}</small></b><strong>{m.home.name}</strong><strong>{m.away.name}</strong><b className="sc">{shown.score[0]} : {shown.score[1]}</b><span className="ft"><i>{STYLE_NAMES[us.style + 2]}</i><i>{AGGR_NAMES[us.aggr]}</i></span></div>}
+            {ready > 0 && !inScene && <div className="minute"><span>{ground}</span><span>{night ? "Avondwedstrijd onder de lampen" : WEATHER[m.weather ?? "mooi"]}</span><b className="m">{shown.clock === "STR" ? "STR" : `${shown.clock}.`}<small>{shown.clock === "STR" ? "strafschoppen" : "minuut"}</small></b><strong>{m.home.name}</strong><strong>{m.away.name}</strong><b className="sc">{shown.score[0]} : {shown.score[1]}</b><span className="ft"><i>{STYLE_NAMES[us.style + 2]}</i><i>{AGGR_NAMES[us.aggr]}</i></span></div>}
             {inScene && <div className="bug">{shown.clock}&apos; {m.home.short} {shown.score[0]}-{shown.score[1]} {m.away.short}</div>}
             {shout && <div className="shout" aria-hidden>{shout}</div>}
           </div>
-          <div className="ticker" aria-live="polite">{lines.map((l, i) => <p key={`${i}${l.text}`} className={l.goal ? "goal" : ""}>{l.text}</p>)}</div>
+          <div className="ticker" aria-live="polite">{lines.map((l, i) => <p key={`${i}${l.text}`} className={l.goal ? "goal" : l.song ? "song" : ""}>{l.text}</p>)}</div>
           <Fields rivals={rivals} scoreAt={scoreAt} />
           <div className="row ctl">
             <Btn aria-pressed={paused} onClick={() => setPaused(!paused)}>{paused ? "Doorspelen" : "Pauze"}</Btn>

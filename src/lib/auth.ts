@@ -8,7 +8,7 @@ const COOKIE = "aftrap_sessie";
 const DAYS = 60;
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 
-export interface User { id: string; name: string }
+export interface User { id: string; name: string; email: string | null }
 
 export async function hashPassword(p: string) {
   const salt = randomBytes(16);
@@ -37,7 +37,7 @@ export async function currentUser(): Promise<User | null> {
   if (!hasDb) return null;
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;
-  const [u] = await q<User>("select u.id::text as id, u.name from sessions s join users u on u.id = s.user_id where s.token_hash = $1 and s.expires_at > now()", [sha(token)]);
+  const [u] = await q<User>("select u.id::text as id, u.name, u.email from sessions s join users u on u.id = s.user_id where s.token_hash = $1 and s.expires_at > now()", [sha(token)]);
   return u ?? null;
 }
 
@@ -59,8 +59,12 @@ export async function tooMany(key: string, max: number) {
 }
 export const ipOf = (req: Request) => req.headers.get("x-real-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "lokaal";
 
-export async function credentials(req: Request): Promise<{ name: string; password: string; code: string } | null> {
+export const emailOf = (x: unknown): string | null => {
+  const s = typeof x === "string" ? x.trim().toLowerCase() : "";
+  return s.length <= 200 && /^[^\s@<>,;:"()[\]\\]+@[^\s@<>,;:"()[\]\\]+\.[a-z0-9-]{2,}$/.test(s) ? s : null;
+};
+export async function credentials(req: Request): Promise<{ name: string; password: string; code: string; email: string } | null> {
   const b = await req.json().catch(() => null);
   if (!b || typeof b.name !== "string" || typeof b.password !== "string") return null;
-  return { name: b.name.trim().replace(/\s+/g, " "), password: b.password, code: typeof b.code === "string" ? b.code.trim() : "" };
+  return { name: b.name.trim().replace(/\s+/g, " "), password: b.password, code: typeof b.code === "string" ? b.code.trim() : "", email: typeof b.email === "string" ? b.email.trim() : "" };
 }
